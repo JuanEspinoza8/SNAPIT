@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { IconoIa } from '../../compartido/componentes/Iconos.js';
+import { EncabezadoPagina } from '../../compartido/componentes/EncabezadoPagina.js';
+import { IconoCamara } from '../../compartido/componentes/Iconos.js';
 import { useCategorias } from '../../compartido/catalogo/categorias.js';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { conAviso } from '../../compartido/componentes/AvisoFlotante.js';
@@ -207,13 +210,11 @@ export function PaginaReportar() {
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-texto">Reportar un problema</h1>
-        <p className="text-texto-secundario">
-          Cargá una foto, elegí el tipo y la gravedad, y marcá el punto en el mapa. Si la foto trae su
-          ubicación, el punto se marca solo.
-        </p>
-      </div>
+      <EncabezadoPagina
+        icono={<IconoCamara className="h-6 w-6" />}
+        titulo="Reportar un problema"
+        descripcion="Cargá una foto y la IA te sugiere el tipo y la gravedad. Si la foto trae su ubicación, el punto se marca solo."
+      />
 
       <form onSubmit={(evento) => enviar(evento)} className="tarjeta space-y-4 p-4" noValidate>
         <div className="space-y-1">
@@ -389,14 +390,15 @@ function AvisoIa({
   return (
     <p
       role="status"
-      className={`mt-2 rounded-md border px-3 py-2 text-sm ${
+      className={`mt-2 flex items-center gap-2 rounded-md border px-3 py-2 text-sm ${
         estado === 'noDisponible'
           ? 'border-borde bg-superficie-alterna text-texto-secundario'
-          : 'border-primario bg-superficie-alterna text-primario'
+          : 'border-acento bg-acento-suave text-sobre-acento-suave'
       }`}
     >
+      {estado === 'lista' && <IconoIa />}
       {estado === 'analizando' && (
-        <span className="mr-2 inline-block h-3 w-3 animate-spin rounded-full border-2 border-primario border-t-transparent align-middle" />
+        <span className="inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-sobre-acento-suave border-t-transparent" />
       )}
       {textos[estado]}
     </p>
@@ -409,7 +411,10 @@ function AvisoIa({
  */
 function MarcaIa({ aceptada, propuesta }: { aceptada: boolean; propuesta: string }) {
   return aceptada ? (
-    <p className="text-xs font-semibold text-primario">Sugerido por la IA</p>
+    <p className="inline-flex items-center gap-1 self-start rounded-full bg-acento-suave px-2 py-0.5 text-xs font-semibold text-sobre-acento-suave">
+      <IconoIa className="h-3.5 w-3.5" />
+      Sugerido por la IA
+    </p>
   ) : (
     <p className="text-xs text-texto-secundario">Elegiste otra: la IA sugería «{propuesta}»</p>
   );

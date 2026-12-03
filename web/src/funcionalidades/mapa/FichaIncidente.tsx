@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { aErrorApi } from '../../compartido/red/error.js';
 import { apiUrl } from '../../config/entorno.js';
+import { AvisoYaPaso } from './AvisoYaPaso.js';
 import { useFicha } from './consultas.js';
 import { DerivadoA } from './DerivadoA.js';
 import { EtiquetaEstado } from './EtiquetaEstado.js';
@@ -56,6 +57,7 @@ export function FichaIncidente({ id, alCerrar }: Props) {
 
       {ficha && (
         <>
+          {ficha.vigente === false && <AvisoYaPaso />}
           {/* Las fotos arriba: la primera grande, el resto chicas debajo. */}
           {ficha.fotos.length > 0 && (
             <ul className="grid grid-cols-3 gap-2">

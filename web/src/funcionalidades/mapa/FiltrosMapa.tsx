@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Categoria } from '../../compartido/catalogo/categorias.js';
+import { diasAnteriores } from './dias.js';
 import { ESTADOS, ORDEN_ESTADOS } from './estados.js';
 import type { FiltrosMapa as Filtros } from './tipos.js';
 
@@ -11,7 +12,15 @@ interface Props {
   resumen: ReactNode;
 }
 
-const campo = 'rounded-md border border-borde bg-superficie px-2 py-1.5 text-sm text-texto';
+const campo =
+  'rounded-md border border-borde bg-superficie px-2 py-1.5 text-sm text-texto disabled:cursor-not-allowed disabled:opacity-50';
+
+const chip = (elegido: boolean) =>
+  `rounded-full border px-3 py-1 text-sm transition-colors ${
+    elegido
+      ? 'border-acento bg-acento font-semibold text-sobre-acento'
+      : 'border-borde-tarjeta text-texto-secundario hover:bg-superficie hover:text-texto'
+  }`;
 
 /**
  * La barra de filtros del mapa, en una tarjeta. Los estados son botones con el color de su marcador: filtran al
@@ -19,6 +28,10 @@ const campo = 'rounded-md border border-borde bg-superficie px-2 py-1.5 text-sm 
  */
 export function FiltrosMapa({ filtros, categorias, alCambiar, resumen }: Props) {
   const hayFiltros = Object.values(filtros).some((valor) => valor !== undefined);
+  const dias = diasAnteriores();
+  // Volver a un día deja afuera el rango de fechas: son dos formas de mirar el tiempo.
+  const elegirDia = (dia: string | undefined) =>
+    alCambiar({ ...filtros, dia, desde: undefined, hasta: undefined });
 
   return (
     <form
@@ -55,6 +68,7 @@ export function FiltrosMapa({ filtros, categorias, alCambiar, resumen }: Props) 
             className={campo}
             value={filtros.desde ?? ''}
             max={filtros.hasta}
+            disabled={filtros.dia !== undefined}
             onChange={(evento) => alCambiar({ ...filtros, desde: evento.target.value || undefined })}
           />
         </label>
@@ -66,6 +80,7 @@ export function FiltrosMapa({ filtros, categorias, alCambiar, resumen }: Props) 
             className={campo}
             value={filtros.hasta ?? ''}
             min={filtros.desde}
+            disabled={filtros.dia !== undefined}
             onChange={(evento) => alCambiar({ ...filtros, hasta: evento.target.value || undefined })}
           />
         </label>
@@ -83,6 +98,32 @@ export function FiltrosMapa({ filtros, categorias, alCambiar, resumen }: Props) 
           )}
         </div>
       </div>
+
+      <fieldset className="flex flex-wrap items-center gap-2">
+        <legend className="sr-only">Cuándo</legend>
+        <span aria-hidden="true" className="text-sm text-texto-secundario">
+          Cuándo
+        </span>
+        <button
+          type="button"
+          aria-pressed={filtros.dia === undefined}
+          onClick={() => elegirDia(undefined)}
+          className={chip(filtros.dia === undefined)}
+        >
+          Ahora
+        </button>
+        {dias.map((dia) => (
+          <button
+            key={dia.texto}
+            type="button"
+            aria-pressed={filtros.dia === dia.texto}
+            onClick={() => elegirDia(dia.texto)}
+            className={chip(filtros.dia === dia.texto)}
+          >
+            {dia.etiqueta}
+          </button>
+        ))}
+      </fieldset>
 
       <fieldset className="flex flex-wrap items-center gap-2">
         <legend className="sr-only">Estado</legend>

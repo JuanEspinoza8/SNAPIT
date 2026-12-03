@@ -4,6 +4,7 @@ import type { PedidoFeed } from '../incidentes/esquemas.js';
 import {
   condicionesDe,
   DERIVADO_A,
+  INCIDENTE_CONSULTABLE,
   INCIDENTE_VISIBLE,
   MARCADO_PARA_DESESTIMAR,
   REPORTES_VISIBLES_DEL_INCIDENTE,
@@ -13,6 +14,9 @@ export interface ReportePublico {
   id: number;
   incidenteId: number;
   descripcion: string | null;
+  // Dónde se sacó: un pin por reporte cuando se acerca el mapa.
+  lat: number;
+  lon: number;
   creadoEn: Date;
   /** Solo para numerar al autor dentro del incidente: nunca sale en la respuesta. */
   usuarioId: number;
@@ -28,6 +32,8 @@ export interface ReportePublico {
 const COLUMNAS_REPORTE = (usuarioId: number | null) => Prisma.sql`
   r.id,
   r.descripcion,
+  ST_Y(r.ubicacion::geometry) AS lat,
+  ST_X(r.ubicacion::geometry) AS lon,
   r.creado_en AS "creadoEn",
   r.usuario_id AS "usuarioId",
   coalesce((SELECT array_agg(f.id ORDER BY f.id) FROM fotografia f WHERE f.reporte_id = r.id), '{}') AS "fotoIds",
@@ -52,7 +58,11 @@ export function listarReportes(principalId: number, usuarioId: number | null) {
  * Un reporte que el público puede ver: no desestimado, no eliminado, no marcado para desestimar y de un incidente
  * visible (o unido a uno visible). `incidenteId` es el que ve el público, el principal si se unió a otro.
  */
-export async function buscarReporte(id: number, usuarioId: number | null = null) {
+/**
+ * Un reporte público. Con [consultable] también el de un incidente que caducó en la última semana: se lee, pero
+ * no se le da me gusta ni se comenta.
+ */
+export async function buscarReporte(id: number, usuarioId: number | null = null, consultable = false) {
   const [reporte] = await prisma.$queryRaw<ReportePublico[]>`
     SELECT ${COLUMNAS_REPORTE(usuarioId)}, i.id AS "incidenteId"
     FROM reporte r
@@ -62,7 +72,7 @@ export async function buscarReporte(id: number, usuarioId: number | null = null)
       AND r.estado_verificacion <> 'DESESTIMADO'
       AND r.eliminado_en IS NULL
       AND NOT ${MARCADO_PARA_DESESTIMAR()}
-      AND ${INCIDENTE_VISIBLE}`;
+      AND ${consultable ? INCIDENTE_CONSULTABLE : INCIDENTE_VISIBLE}`;
   return reporte;
 }
 
@@ -80,6 +90,34 @@ export function listarComentarios(de: { reporteId: number } | { principalId: num
     select: { id: true, texto: true, creadoEn: true, editadoEn: true, usuarioId: true },
     orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }],
   });
+}
+
+/**
+ * Los [cuantos] comentarios visibles más recientes de cada reporte de [reporteIds], para mostrarlos en el feed
+ * debajo de cada publicación, como una vista previa. Una sola consulta para toda la página. Vienen del más viejo
+ * al más nuevo, como se leen.
+ */
+export async function ultimosComentarios(reporteIds: number[], cuantos = 2) {
+  if (reporteIds.length === 0) return [];
+  return prisma.$queryRaw<
+    {
+      id: number;
+      reporteId: number;
+      texto: string;
+      creadoEn: Date;
+      editadoEn: Date | null;
+      usuarioId: number;
+    }[]
+  >`
+    SELECT id, reporte_id AS "reporteId", texto, creado_en AS "creadoEn", editado_en AS "editadoEn",
+           usuario_id AS "usuarioId"
+    FROM (
+      SELECT c.*, row_number() OVER (PARTITION BY c.reporte_id ORDER BY c.creado_en DESC, c.id DESC) AS orden
+      FROM comentario c
+      WHERE c.reporte_id IN (${Prisma.join(reporteIds)}) AND c.eliminado_en IS NULL
+    ) ultimos
+    WHERE orden <= ${cuantos}
+    ORDER BY "creadoEn", id`;
 }
 
 /**

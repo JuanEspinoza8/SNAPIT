@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useSesion } from '../sesion/sesionContexto.js';
 import { esVecino } from '../sesion/usuario.js';
+import { IconoCamara } from './Iconos.js';
 
 /**
  * El acceso a reportar un problema, en el inicio, el mapa y el perfil. Siempre va al formulario: sin sesión,
@@ -14,20 +15,10 @@ export function BotonReportar() {
     <Link
       to="/reportar"
       title={usuario ? undefined : 'Ingresá para reportar un problema'}
-      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-primario px-4 py-2 text-sm font-semibold text-sobre-primario hover:opacity-90"
+      // El botón principal de la web: el amarillo de la marca, que sube apenas al pasar el mouse.
+      className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-acento px-4 py-2 text-sm font-semibold text-sobre-acento shadow-sm ring-1 ring-black/5 transition duration-200 hover:shadow-md motion-safe:hover:-translate-y-px"
     >
-      {/* Dibujado a mano como los íconos de EtiquetaEstado: la web todavía no usa un set de íconos (E11). */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 12 12"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        className="h-3.5 w-3.5"
-      >
-        <path d="M6 2v8M2 6h8" />
-      </svg>
+      <IconoCamara />
       Reportar
     </Link>
   );

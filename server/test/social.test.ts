@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
 import { prisma } from '../src/compartido/prisma.js';
+import { crearTokenAcceso } from '../src/modulos/auth/tokens.js';
 import { crearUsuario } from './apoyo.js';
 
 const incidentes: number[] = [];
@@ -99,6 +100,9 @@ describe('GET /api/social/incidentes/:id/reportes', () => {
           id: primero.id,
           incidenteId: id,
           descripcion: 'Una baldosa rota',
+          // Dónde se sacó, para dibujar un pin por reporte.
+          lat: 0,
+          lon: 0,
           creadoEn: '2026-10-01T12:00:00.000Z',
           // Del autor, solo su número dentro del incidente.
           autor: { numero: 1, nombre: 'Vecino 1', sistema: false },
@@ -319,5 +323,34 @@ describe('contadores del feed', () => {
     expect(res.body.incidentes).toEqual([
       expect.objectContaining({ id, cantidadMeGusta: 3, cantidadComentarios: 2 }),
     ]);
+  });
+});
+
+describe('lo que caducó en la última semana', () => {
+  it('se lee (sus reportes, cada publicación y sus comentarios), pero no se comenta ni se le da me gusta', async () => {
+    const categoria = await crearCategoria();
+    const id = await crearIncidente(categoria.id);
+    const vecino = await crearUsuario();
+    const reporte = await crearReporte(id, categoria.id, vecino.id);
+    await prisma.incidente.update({
+      where: { id },
+      data: { caducadoEn: new Date(Date.now() - 2 * 86_400_000) },
+    });
+    const token = `Bearer ${crearTokenAcceso(vecino)}`;
+
+    expect((await request(app).get(`/api/social/incidentes/${id}/reportes`)).body.reportes).toHaveLength(1);
+    expect((await request(app).get(`/api/social/reportes/${reporte.id}`)).status).toBe(200);
+    expect((await request(app).get(`/api/social/reportes/${reporte.id}/comentarios`)).status).toBe(200);
+    expect((await request(app).get(`/api/social/incidentes/${id}/comentarios`)).status).toBe(200);
+
+    const comentar = await request(app)
+      .post(`/api/social/reportes/${reporte.id}/comentarios`)
+      .set('Authorization', token)
+      .send({ texto: 'Ya pasó' });
+    expect(comentar.status).toBe(404);
+    const meGusta = await request(app)
+      .post(`/api/social/reportes/${reporte.id}/me-gusta`)
+      .set('Authorization', token);
+    expect(meGusta.status).toBe(404);
   });
 });

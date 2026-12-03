@@ -69,8 +69,9 @@ describe('perfil: datos de la cuenta', () => {
   it('muestra desde cuándo es miembro y cuántos reportes hizo', async () => {
     renderConSesion('/perfil', { '/perfil': <PaginaPerfil /> });
 
-    expect(await screen.findByText('Miembro desde febrero de 2026')).toBeInTheDocument();
-    expect(await screen.findByText('reportes')).toHaveTextContent('reportes');
+    expect(await screen.findByText(/Miembro desde/)).toHaveTextContent('Miembro desde febrero de 2026');
+    // Como los números de un perfil: el número arriba y qué cuenta debajo.
+    expect((await screen.findByText('reportes')).previousElementSibling).toHaveTextContent('0');
     expect(screen.getByRole('button', { name: 'Editar perfil' })).toBeInTheDocument();
   });
 });

@@ -10,6 +10,7 @@ import '../../compartido/tema/tema_app.dart';
 import '../../config/entorno.dart';
 import 'derivado_a.dart';
 import 'estados.dart';
+import 'historial.dart';
 import 'modelos.dart';
 import 'repositorio_mapa.dart';
 
@@ -70,6 +71,10 @@ class _Contenido extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(ficha.categoriaNombre, style: tema.textTheme.titleLarge),
+        if (!ficha.vigente) ...[
+          const SizedBox(height: Espacio.sm),
+          const AvisoYaPaso(),
+        ],
         const SizedBox(height: Espacio.sm),
         EtiquetaEstado(ficha.estado),
         if (ficha.derivadoA != null) ...[

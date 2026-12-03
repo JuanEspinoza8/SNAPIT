@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { EncabezadoPagina } from '../../compartido/componentes/EncabezadoPagina.js';
+import { IconoBandeja } from '../../compartido/componentes/Iconos.js';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { Cargando } from '../../compartido/componentes/Cargando.js';
 import { aErrorApi } from '../../compartido/red/error.js';
@@ -27,13 +29,11 @@ export function PaginaBandeja() {
 
   return (
     <section className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold text-texto">Bandeja</h1>
-        <p className="text-sm text-texto-secundario">
-          Los incidentes verificados de tu organismo, del más urgente al menos urgente. Manda la prioridad
-          fijada a mano si la hay; si no, la que calcula el sistema.
-        </p>
-      </div>
+      <EncabezadoPagina
+        icono={<IconoBandeja className="h-6 w-6" />}
+        titulo="Bandeja"
+        descripcion="Los incidentes verificados de tu organismo, del más urgente al menos urgente. Manda la prioridad fijada a mano si la hay; si no, la que calcula el sistema."
+      />
 
       <div className="flex flex-wrap items-end gap-3">
         <Filtro

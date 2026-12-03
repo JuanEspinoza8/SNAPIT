@@ -12,6 +12,7 @@ import '../../compartido/sesion/sesion.dart';
 import '../../compartido/sesion/usuario.dart';
 import '../../compartido/tema/tema_app.dart';
 import 'estado_feed.dart';
+import 'modelos.dart';
 import 'social.dart';
 
 /// El círculo con el número del vecino, que hace de foto de perfil. El de
@@ -88,9 +89,12 @@ void _refrescar(
 /// ven el número. Si el servidor lo rechaza, el contador queda como estaba y
 /// se avisa por qué.
 class BotonMeGusta extends ConsumerStatefulWidget {
-  const BotonMeGusta(this.reporte, {super.key});
+  const BotonMeGusta(this.reporte, {super.key, this.cerrado = false});
 
   final ReportePublico reporte;
+
+  /// Lo que ya pasó: solo muestra cuántos me gusta tiene.
+  final bool cerrado;
 
   @override
   ConsumerState<BotonMeGusta> createState() => _BotonMeGustaState();
@@ -108,7 +112,7 @@ class _BotonMeGustaState extends ConsumerState<BotonMeGusta> {
     final texto = cantidad == 1 ? '1 me gusta' : '$cantidad me gusta';
     final contador = Text('$cantidad', style: tema.textTheme.labelLarge);
 
-    if (permisos.conSesion && !permisos.vecino) {
+    if ((permisos.conSesion && !permisos.vecino) || widget.cerrado) {
       return Semantics(
         container: true,
         label: texto,
@@ -240,14 +244,20 @@ final class _DeIncidente extends _Hilo {
 /// operador y el administrador solo los leen (moderan desde la web).
 class SeccionComentarios extends ConsumerWidget {
   /// Los de la foto de un vecino, en su publicación.
-  SeccionComentarios.deReporte(int reporteId, {super.key})
+  SeccionComentarios.deReporte(int reporteId, {super.key, this.cerrado = false})
     : _hilo = _DeReporte(reporteId);
 
   /// Los del problema en general, en su ficha.
-  SeccionComentarios.deIncidente(int incidenteId, {super.key})
-    : _hilo = _DeIncidente(incidenteId);
+  SeccionComentarios.deIncidente(
+    int incidenteId, {
+    super.key,
+    this.cerrado = false,
+  }) : _hilo = _DeIncidente(incidenteId);
 
   final _Hilo _hilo;
+
+  /// Lo que ya pasó: los comentarios se leen, pero no se agregan.
+  final bool cerrado;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -299,7 +309,9 @@ class SeccionComentarios extends ConsumerWidget {
           ),
         },
         const SizedBox(height: Espacio.md),
-        if (permisos.vecino)
+        if (cerrado)
+          Text('Ya pasó: no se puede comentar.', style: secundario)
+        else if (permisos.vecino)
           _CajaComentario(_hilo)
         else if (!permisos.conSesion)
           Align(
@@ -587,6 +599,203 @@ class _NombreAutor extends StatelessWidget {
           semanticLabel: 'cuenta oficial',
         ),
       ],
+    );
+  }
+}
+
+/// Los comentarios en el feed, como en Instagram: en una franja con el fondo
+/// de la pantalla (un nivel más de la tarjeta), «Ver los N comentarios» si
+/// hay más, los dos más recientes con su avatar, el nombre en negrita, el
+/// texto y hace cuánto, y una caja para comentar sin salir del feed.
+class ComentariosEnFeed extends ConsumerWidget {
+  const ComentariosEnFeed(
+    this.publicacion, {
+    super.key,
+    required this.fondo,
+    required this.borde,
+  });
+
+  final Publicacion publicacion;
+  final Color fondo;
+  final Color borde;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = publicacion;
+    final vecino = _permisos(ref).vecino;
+    final recientes = p.comentariosRecientes;
+    if (p.cantidadComentarios == 0 && !vecino) return const SizedBox.shrink();
+    final tema = Theme.of(context);
+    final secundario = tema.textTheme.bodySmall?.copyWith(
+      color: tema.colorScheme.onSurfaceVariant,
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fondo,
+        border: Border(top: BorderSide(color: borde)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Espacio.md,
+          Espacio.sm,
+          Espacio.md,
+          Espacio.md,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (p.cantidadComentarios > recientes.length)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () => context.push(Rutas.reporte(p.id)),
+                  child: Text('Ver los ${p.cantidadComentarios} comentarios'),
+                ),
+              ),
+            for (final comentario in recientes)
+              Padding(
+                padding: const EdgeInsets.only(top: Espacio.sm),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AvatarAutor(comentario.autor, radio: 14),
+                    const SizedBox(width: Espacio.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '${comentario.autor.nombre} ',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                TextSpan(text: comentario.texto),
+                              ],
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: tema.textTheme.bodyMedium,
+                          ),
+                          Text(
+                            comentario.editado
+                                ? '${haceCuanto(comentario.creadoEn)} · editado'
+                                : haceCuanto(comentario.creadoEn),
+                            style: secundario,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (vecino) ...[
+              const SizedBox(height: Espacio.md),
+              _ComentarRapido(p),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// La caja de una línea del feed: «Agregá un comentario…» y «Publicar». Al
+/// enviar, el comentario aparece enseguida en la tarjeta.
+class _ComentarRapido extends ConsumerStatefulWidget {
+  const _ComentarRapido(this.publicacion);
+
+  final Publicacion publicacion;
+
+  @override
+  ConsumerState<_ComentarRapido> createState() => _ComentarRapidoState();
+}
+
+class _ComentarRapidoState extends ConsumerState<_ComentarRapido> {
+  final _texto = TextEditingController();
+  bool _enviando = false;
+
+  @override
+  void dispose() {
+    _texto.dispose();
+    super.dispose();
+  }
+
+  Future<void> _publicar() async {
+    final texto = _texto.text.trim();
+    if (texto.isEmpty || _enviando) return;
+    setState(() => _enviando = true);
+    final p = widget.publicacion;
+    try {
+      final nuevo = await ref
+          .read(repositorioSocialProvider)
+          .comentarReporte(p.id, texto);
+      _texto.clear();
+      // Los dos más recientes ahora terminan en el nuevo.
+      final recientes = [...p.comentariosRecientes, nuevo];
+      ref.invalidate(comentariosDeReporteProvider(p.id));
+      ref.invalidate(reporteProvider(p.id));
+      ref
+          .read(feedProvider.notifier)
+          .actualizar(
+            p.id,
+            cantidadComentarios: p.cantidadComentarios + 1,
+            comentariosRecientes: recientes.sublist(
+              recientes.length > 2 ? recientes.length - 2 : 0,
+            ),
+          );
+      if (mounted) FocusScope.of(context).unfocus();
+    } catch (error) {
+      if (mounted) mostrarError(context, error);
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final esquema = Theme.of(context).colorScheme;
+    return TextField(
+      controller: _texto,
+      maxLength: maximoComentario,
+      minLines: 1,
+      maxLines: 3,
+      textInputAction: TextInputAction.send,
+      onSubmitted: (_) => _publicar(),
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: 'Agregá un comentario…',
+        counterText: '',
+        isDense: true,
+        filled: true,
+        fillColor: esquema.surfaceContainerLow,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: Espacio.lg,
+          vertical: Espacio.sm,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(999),
+          borderSide: BorderSide(color: esquema.outline),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(999),
+          borderSide: BorderSide(color: esquema.outline),
+        ),
+        suffixIcon: _texto.text.trim().isEmpty
+            ? null
+            : TextButton(
+                onPressed: _enviando ? null : _publicar,
+                child: Text(_enviando ? 'Publicando…' : 'Publicar'),
+              ),
+      ),
     );
   }
 }

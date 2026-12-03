@@ -7,6 +7,7 @@ import { useFicha } from '../mapa/consultas.js';
 import type { FichaIncidente } from '../mapa/tipos.js';
 import { useReporte } from './consultas.js';
 import { CabeceraProblema, PanelUbicacion, RecorridoDelEstado } from './FichaProblema.js';
+import { BotonSeguir } from './BotonSeguir.js';
 import { BotonMeGusta, SeccionComentarios } from './Interacciones.js';
 import { QuitarPublicacion } from './QuitarPublicacion.js';
 import { Avatar, Carrusel, NombreAutor, urlFoto } from './piezas.js';
@@ -63,11 +64,12 @@ export function PaginaReporte() {
                 descripcion={`el reporte del ${reporte.data.autor.nombre}`}
               />
               <div className="flex flex-col gap-4 p-4">
-                <BotonMeGusta reporte={reporte.data} />
+                <BotonMeGusta reporte={reporte.data} cerrado={ficha.data?.vigente === false} />
                 {reporte.data.descripcion?.trim() && (
                   <p className="break-words">{reporte.data.descripcion}</p>
                 )}
                 {ficha.data && <CabeceraProblema ficha={ficha.data} />}
+                {ficha.data && ficha.data.vigente !== false && <BotonSeguir incidenteId={ficha.data.id} />}
               </div>
             </article>
 
@@ -79,7 +81,10 @@ export function PaginaReporte() {
             {ficha.data && ficha.data.cantidadVecinos > 1 && <OtrosVecinos ficha={ficha.data} />}
 
             <div className="tarjeta p-4">
-              <SeccionComentarios sobre={{ tipo: 'reporte', id: reporte.data.id }} />
+              <SeccionComentarios
+                sobre={{ tipo: 'reporte', id: reporte.data.id }}
+                cerrado={ficha.data?.vigente === false}
+              />
             </div>
           </div>
 

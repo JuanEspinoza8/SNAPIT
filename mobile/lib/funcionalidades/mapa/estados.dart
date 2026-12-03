@@ -150,10 +150,14 @@ class Etiqueta extends StatelessWidget {
 
 /// El círculo de un incidente en el mapa: color e ícono de su estado.
 class MarcaEstado extends StatelessWidget {
-  const MarcaEstado(this.estado, {super.key, this.tamanio = 32});
+  const MarcaEstado(this.estado, {super.key, this.tamanio = 32, this.icono});
 
   final EstadoVisible estado;
   final double tamanio;
+
+  /// El ícono de adentro: el de la categoría en el mapa (qué pasó). Sin él,
+  /// el del estado, como en las referencias.
+  final IconData? icono;
 
   @override
   Widget build(BuildContext context) {
@@ -168,7 +172,11 @@ class MarcaEstado extends StatelessWidget {
         border: Border.all(color: fijos.marcadorBorde, width: 2),
         boxShadow: [_sombraMarcador(fijos)],
       ),
-      child: Icon(estado.icono, size: tamanio * 0.55, color: fijos.sobreEstado),
+      child: Icon(
+        icono ?? estado.icono,
+        size: tamanio * 0.55,
+        color: fijos.sobreEstado,
+      ),
     );
   }
 }

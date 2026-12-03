@@ -14,6 +14,7 @@ import '../avisos/avisos.dart';
 import '../avisos/repositorio_avisos.dart';
 import '../mapa/derivado_a.dart';
 import '../mapa/estados.dart';
+import '../mapa/historial.dart';
 import '../mapa/modelos.dart';
 import 'confirmaciones.dart';
 import 'widgets_social.dart';
@@ -39,6 +40,10 @@ class CabeceraProblema extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(ficha.categoriaNombre, style: tema.textTheme.titleLarge),
+        if (!ficha.vigente) ...[
+          const SizedBox(height: Espacio.sm),
+          const AvisoYaPaso(),
+        ],
         const SizedBox(height: Espacio.md),
         Wrap(
           spacing: Espacio.sm,
@@ -155,6 +160,9 @@ class BotonSeguirState extends ConsumerState<BotonSeguir> {
   Future<void> _cambiar() async {
     final siguiendo =
         ref.read(seguimientoProvider(widget.incidenteId)).value ?? false;
+    // Antes de seguir, qué significa: dejar de seguir no necesita explicación.
+    if (!siguiendo && await explicarSeguir(context) != true) return;
+    if (!mounted) return;
     final repositorio = ref.read(repositorioAvisosProvider);
     setState(() => _enviando = true);
 
@@ -544,4 +552,32 @@ class _Paso extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Qué significa seguir un problema, antes de seguirlo. Devuelve true si
+/// eligió seguirlo.
+Future<bool?> explicarSeguir(BuildContext context) {
+  return showDialog<bool>(
+    context: context,
+    builder: (contexto) => AlertDialog(
+      icon: const Icon(Icons.notifications_active_outlined),
+      title: const Text('Seguir este problema'),
+      content: const Text(
+        'Te avisamos en la app cada vez que cambie: cuando se verifique, se '
+        'derive al área que lo atiende, se empiece a arreglar o se resuelva. '
+        'Así te enterás de lo que pasa sin tener que buscarlo.\n\n'
+        'Podés dejar de seguirlo cuando quieras.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(contexto, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(contexto, true),
+          child: const Text('Seguir'),
+        ),
+      ],
+    ),
+  );
 }

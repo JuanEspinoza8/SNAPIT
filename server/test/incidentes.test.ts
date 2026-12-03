@@ -68,16 +68,24 @@ async function crearReporteConFoto(
   categoriaId: number,
   usuarioId: number,
   desestimado = false,
+  registradoEn = new Date(),
 ) {
   const [{ id }] = (await prisma.$queryRaw<{ id: number }[]>`
     INSERT INTO reporte (incidente_id, usuario_id, categoria_id, severidad_declarada, ubicacion, origen,
-                         estado_verificacion)
+                         estado_verificacion, registrado_en)
     VALUES (${incidenteId}, ${usuarioId}, ${categoriaId}, 'LEVE',
             ST_SetSRID(ST_MakePoint(0, 0), 4326)::geography, 'APP_MOVIL',
-            ${desestimado ? 'DESESTIMADO' : 'VERIFICADO'}::estado_verificacion)
+            ${desestimado ? 'DESESTIMADO' : 'VERIFICADO'}::estado_verificacion, ${registradoEn})
     RETURNING id`) as [{ id: number }];
   return prisma.fotografia.create({ data: { reporteId: id, rutaArchivo: `${randomUUID()}.jpg` } });
 }
+
+const DIA_MS = 86_400_000;
+const haceDias = (dias: number) => new Date(Date.now() - dias * DIA_MS);
+// La fecha AAAA-MM-DD en Argentina de hace [dias] días, y el mediodía de ese día.
+const diaArgentina = (dias: number) =>
+  new Date(Date.now() - dias * DIA_MS - 3 * 3_600_000).toISOString().slice(0, 10);
+const mediodia = (dia: string) => new Date(`${dia}T12:00:00-03:00`);
 
 const listar = (consulta: Record<string, string>) => request(app).get('/api/incidentes').query(consulta);
 const ids = (res: request.Response) => res.body.incidentes.map((i: { id: number }) => i.id).sort();
@@ -110,6 +118,7 @@ describe('GET /api/incidentes', () => {
         enRevision: false,
         primerReporteEn: '2026-10-01T12:00:00.000Z',
         cantidadReportes: 3,
+        vigente: true,
       },
     ]);
   });
@@ -432,6 +441,7 @@ describe('GET /api/incidentes/:id', () => {
       // Permanente: no vence (F12).
       tipoVigencia: 'PERMANENTE',
       vigenteHasta: null,
+      vigente: true,
     });
   });
 
@@ -469,17 +479,29 @@ describe('GET /api/incidentes/:id', () => {
     expect(res.body.fotos.map((f: { id: number }) => f.id)).toContain(fotoDelUnido.id);
   });
 
-  it('un incidente desestimado, caducado o inexistente responde 404', async () => {
+  it('un incidente desestimado, caducado hace más de una semana o inexistente responde 404', async () => {
     const zona = zonaNueva();
     const { id: categoriaId } = await crearCategoria();
     const desestimado = await crearIncidente({ categoriaId, punto: zona.punto(), estado: 'DESESTIMADO' });
-    const caducado = await crearIncidente({ categoriaId, punto: zona.punto(), caducadoEn: new Date() });
+    const caducado = await crearIncidente({ categoriaId, punto: zona.punto(), caducadoEn: haceDias(8) });
 
     for (const id of [desestimado, caducado, 999_999_999]) {
       const res = await request(app).get(`/api/incidentes/${id}`);
       expect(res.status).toBe(404);
       expect(res.body.error.codigo).toBe('INCIDENTE_NO_ENCONTRADO');
     }
+  });
+
+  it('un incidente que caducó en la última semana se lee con vigente: false, para ver qué pasó', async () => {
+    const zona = zonaNueva();
+    const { id: categoriaId } = await crearCategoria();
+    const caducado = await crearIncidente({ categoriaId, punto: zona.punto(), caducadoEn: haceDias(2) });
+    const vigente = await crearIncidente({ categoriaId, punto: zona.punto(0.01) });
+
+    const ficha = await request(app).get(`/api/incidentes/${caducado}`);
+    expect(ficha.status).toBe(200);
+    expect(ficha.body.vigente).toBe(false);
+    expect((await request(app).get(`/api/incidentes/${vigente}`)).body.vigente).toBe(true);
   });
 
   it('un id que no entra en la base responde 400', async () => {
@@ -706,5 +728,54 @@ describe('GET /api/barrios', () => {
     const res = await request(app).get('/api/barrios');
 
     expect(res.body.barrios.filter((b: string) => b.endsWith(s))).toEqual([`Visible ${s}`]);
+  });
+});
+
+describe('GET /api/incidentes?dia=', () => {
+  it('muestra lo que se reportó ese día, aunque ya haya caducado o se haya resuelto', async () => {
+    const zona = zonaNueva();
+    const { id: categoriaId } = await crearCategoria();
+    const vecino = await crearUsuario();
+    const anteayer = diaArgentina(2);
+    // Un incendio de anteayer que ya caducó, un pozo de anteayer resuelto y un choque de hoy.
+    const incendio = await crearIncidente({ categoriaId, punto: zona.punto(), caducadoEn: haceDias(1) });
+    const pozo = await crearIncidente({ categoriaId, punto: zona.punto(0.01), estado: 'RESUELTO' });
+    const choque = await crearIncidente({ categoriaId, punto: zona.punto(0.02) });
+    await crearReporteConFoto(incendio, categoriaId, vecino.id, false, mediodia(anteayer));
+    await crearReporteConFoto(pozo, categoriaId, vecino.id, false, mediodia(anteayer));
+    await crearReporteConFoto(choque, categoriaId, vecino.id);
+
+    const deAnteayer = await listar({ bbox: zona.bbox, dia: anteayer });
+    expect(deAnteayer.status).toBe(200);
+    expect(ids(deAnteayer)).toEqual([incendio, pozo].sort());
+    expect(deAnteayer.body.incidentes.find((i: { id: number }) => i.id === incendio).vigente).toBe(false);
+
+    // El mapa de hoy no muestra lo caducado.
+    expect(ids(await listar({ bbox: zona.bbox }))).not.toContain(incendio);
+  });
+
+  it('no cuenta los reportes desestimados de ese día', async () => {
+    const zona = zonaNueva();
+    const { id: categoriaId } = await crearCategoria();
+    const vecino = await crearUsuario();
+    const ayer = diaArgentina(1);
+    const incidente = await crearIncidente({ categoriaId, punto: zona.punto() });
+    await crearReporteConFoto(incidente, categoriaId, vecino.id, true, mediodia(ayer));
+
+    expect(ids(await listar({ bbox: zona.bbox, dia: ayer }))).toEqual([]);
+  });
+
+  it('solo acepta los últimos 7 días, sin mezclarse con desde o hasta', async () => {
+    for (const consulta of [
+      { dia: diaArgentina(10) },
+      { dia: diaArgentina(-2) },
+      { dia: 'ayer' },
+      { dia: diaArgentina(1), desde: diaArgentina(3) },
+    ]) {
+      const res = await listar(consulta);
+      expect(res.status, JSON.stringify(consulta)).toBe(400);
+      expect(res.body.error.codigo).toBe('DATOS_INVALIDOS');
+    }
+    expect((await listar({ dia: diaArgentina(7) })).status).toBe(200);
   });
 });

@@ -125,11 +125,12 @@ class _Contenido extends ConsumerWidget {
             children: [
               CabeceraProblema(ficha),
               // Resuelto ya no hay nada que confirmar: el servidor lo rechaza.
-              if (ficha.estado != EstadoVisible.resuelto) ...[
+              // Lo que ya pasó se lee, pero no se confirma ni se sigue.
+              if (ficha.estado != EstadoVisible.resuelto && ficha.vigente) ...[
                 const SizedBox(height: Espacio.lg),
                 SigueEstando(ficha),
               ],
-              if (esVecino) ...[
+              if (esVecino && ficha.vigente) ...[
                 const SizedBox(height: Espacio.lg),
                 BotonSeguir(ficha.id),
               ],
@@ -144,7 +145,7 @@ class _Contenido extends ConsumerWidget {
                 _Reportes(ficha.id),
               ],
               const Divider(height: Espacio.xxl),
-              SeccionComentarios.deIncidente(ficha.id),
+              SeccionComentarios.deIncidente(ficha.id, cerrado: !ficha.vigente),
             ],
           ),
         ),

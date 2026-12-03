@@ -80,7 +80,7 @@ Al recibir cada reporte se hacen tres controles sobre su foto (F04, `server/src/
 |---|---|---|---|
 | `verificacion.distancia_exif_max_m` | entero | 100 | Distancia máxima (m) entre la ubicación EXIF de la foto y el punto enviado para considerar que la foto se sacó en el lugar |
 | `verificacion.hamming_duplicado_max` | entero | 6 | Bits distintos, como máximo, entre dos hashes perceptuales para considerar que son la misma foto |
-| `verificacion.dias_foto_antigua` | entero | 7 | Días entre la foto y el reporte a partir de los cuales la foto se considera vieja |
+| `verificacion.dias_foto_antigua` | entero | 10 | Días entre la foto y el reporte a partir de los cuales la foto se considera vieja |
 
 Cada control queda en `senal_verificacion` como una señal, con una explicación para el operador. El valor dice cómo salió: **1** si se cumple, **−1** si no y **0** si la foto no trae con qué hacerlo.
 

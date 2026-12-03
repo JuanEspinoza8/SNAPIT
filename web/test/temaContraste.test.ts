@@ -69,6 +69,9 @@ const TEXTO_SOBRE_FONDO = [
   ['primario', 'fila-alterna'],
   ['peligro', 'fila'],
   ['peligro', 'fila-alterna'],
+  // El acento de la marca: el botón principal y los chips de la IA.
+  ['sobre-acento', 'acento'],
+  ['sobre-acento-suave', 'acento-suave'],
   // Las tarjetas de los paneles (.tarjeta).
   ['texto', 'tarjeta'],
   ['texto-secundario-fila', 'tarjeta'],

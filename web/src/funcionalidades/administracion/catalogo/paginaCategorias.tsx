@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { EncabezadoPagina } from '../../../compartido/componentes/EncabezadoPagina.js';
+import { IconoIncidentes } from '../../../compartido/componentes/Iconos.js';
 import { AvisoError } from '../../../compartido/componentes/AvisoError.js';
 import { Campo } from '../../../compartido/componentes/Campo.js';
 import { CampoSelecto } from '../../../compartido/componentes/CampoSelecto.js';
@@ -59,13 +61,11 @@ export function PaginaCategorias() {
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-texto">Categorías</h1>
-        <p className="text-texto-secundario">
-          Los tipos de problema que se pueden reportar, el área que los atiende, cuánto duran y cuánto pesan
-          en la prioridad.
-        </p>
-      </div>
+      <EncabezadoPagina
+        icono={<IconoIncidentes className="h-6 w-6" />}
+        titulo="Categorías"
+        descripcion="Los tipos de problema que se pueden reportar, el área que los atiende, cuánto duran y cuánto pesan en la prioridad."
+      />
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">

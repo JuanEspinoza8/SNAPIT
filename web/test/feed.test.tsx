@@ -91,7 +91,10 @@ const fichaDelProblema = (cantidadVecinos = 1) => ({
   derivadoA: { id: 2, nombre: 'Veredas' },
 });
 
-const servidor = setupServer();
+const servidor = setupServer(
+  // Si el vecino sigue el problema (el botón «Seguir»): por defecto, no.
+  http.get(`${API}/incidentes/:id/seguimiento`, () => HttpResponse.json({ siguiendo: false })),
+);
 beforeAll(() => servidor.listen());
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
@@ -366,6 +369,72 @@ describe('me gusta', () => {
     const articulo = await screen.findByRole('article', { name: 'Bache, reporte del Vecino 1' });
     expect(await within(articulo).findByText('2 me gusta')).toBeInTheDocument();
     expect(within(articulo).queryByRole('button', { name: /Me gusta/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('comentarios en el feed, como en Instagram', () => {
+  /** El feed con una publicación de 3 comentarios, de los que vienen los 2 más recientes. */
+  function feedConComentarios() {
+    let recientes = [
+      comentario(2, { texto: 'Sigue igual' }),
+      comentario(3, { texto: 'Lo vi ayer', autor: vecino2 }),
+    ];
+    let cantidad = 3;
+    const enviados: unknown[] = [];
+    servidor.use(
+      http.get(`${API}/social/feed`, () =>
+        HttpResponse.json({
+          reportes: [publicacion(1, { cantidadComentarios: cantidad, comentariosRecientes: recientes })],
+          siguiente: null,
+        }),
+      ),
+      http.post(`${API}/social/reportes/1/comentarios`, async ({ request }) => {
+        const cuerpo = (await request.json()) as { texto: string };
+        enviados.push(cuerpo);
+        const nuevo = comentario(9, { texto: cuerpo.texto, autor: vecino2, esMio: true });
+        recientes = [recientes[1]!, nuevo];
+        cantidad += 1;
+        return HttpResponse.json(nuevo, { status: 201 });
+      }),
+    );
+    return enviados;
+  }
+
+  it('muestra los dos más recientes con su autor y «Ver los N comentarios»', async () => {
+    feedConComentarios();
+    renderRuta('/', <PaginaInicio />);
+
+    const lista = await screen.findByRole('list', { name: 'Comentarios recientes' });
+    expect(
+      within(lista)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      expect.stringContaining(`${comentario(2).autor.nombre} Sigue igual`),
+      expect.stringContaining(`${vecino2.nombre} Lo vi ayer`),
+    ]);
+    expect(screen.getByRole('link', { name: 'Ver los 3 comentarios' })).toHaveAttribute('href', '/reporte/1');
+  });
+
+  it('el vecino comenta desde el feed y su comentario aparece enseguida', async () => {
+    ingresarComo('VECINO');
+    const enviados = feedConComentarios();
+    renderRuta('/', <PaginaInicio />);
+
+    await userEvent.type(await screen.findByLabelText('Agregá un comentario'), '  Sigue ahí  ');
+    await userEvent.click(screen.getByRole('button', { name: 'Publicar' }));
+
+    expect(await screen.findByText('Sigue ahí')).toBeInTheDocument();
+    expect(enviados).toEqual([{ texto: 'Sigue ahí' }]);
+    expect(screen.getByLabelText('Agregá un comentario')).toHaveValue('');
+  });
+
+  it('sin sesión o con otro rol, no aparece la caja para comentar', async () => {
+    feedConComentarios();
+    renderRuta('/', <PaginaInicio />);
+
+    await screen.findByRole('list', { name: 'Comentarios recientes' });
+    expect(screen.queryByLabelText('Agregá un comentario')).not.toBeInTheDocument();
   });
 });
 
@@ -659,6 +728,19 @@ describe('la ficha del problema (incidente)', () => {
     expect(screen.getByRole('heading', { name: 'Comentarios (1)' })).toBeInTheDocument();
   });
 
+  it('lo que ya pasó (abierto desde un día anterior) se lee, pero no se confirma, se sigue ni se comenta', async () => {
+    ingresarComo('VECINO');
+    servirIncidente({ vigente: false }, [reporte()], [comentario(2)]);
+    abrir();
+
+    expect(await screen.findByText('Esto ya pasó.')).toBeInTheDocument();
+    const comentarios = screen.getByRole('region', { name: 'Comentarios' });
+    expect(await within(comentarios).findByText('Confirmo, sigue igual')).toBeInTheDocument();
+    expect(within(comentarios).getByText('Ya pasó: no se puede comentar.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Escribí un comentario')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Seguir|Sigue estando/ })).not.toBeInTheDocument();
+  });
+
   it('un comentario del problema de más de 1000 caracteres no se puede enviar', async () => {
     ingresarComo('VECINO');
     servirIncidente();
@@ -756,6 +838,33 @@ describe('la ficha del problema (incidente)', () => {
     const final = within(recorrido).getAllByRole('listitem')[4]!;
     expect(final).toHaveAttribute('aria-current', 'step');
     expect(final).toHaveTextContent('Resuelto (cumplido)');
+  });
+
+  it('el vecino lo sigue: antes, una ventana explica qué significa; y después puede dejar de seguirlo', async () => {
+    ingresarComo('VECINO');
+    servirIncidente();
+    let siguiendo = false;
+    const pedidos: string[] = [];
+    servidor.use(
+      http.get(`${API}/incidentes/3/seguimiento`, () => HttpResponse.json({ siguiendo })),
+      http.all(`${API}/incidentes/3/seguimiento`, ({ request }) => {
+        pedidos.push(request.method);
+        siguiendo = request.method === 'POST';
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    abrir();
+
+    await userEvent.click(await screen.findByRole('button', { name: /^.?.? ?Seguir$/ }));
+    const ventana = screen.getByRole('dialog', { name: 'Seguir este problema' });
+    expect(within(ventana).getByText(/Te avisamos en la app/)).toBeInTheDocument();
+    await userEvent.click(within(ventana).getByRole('button', { name: 'Seguir' }));
+
+    expect(await screen.findByRole('button', { name: /Dejar de seguir/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Dejar de seguir/ }));
+
+    expect(await screen.findByRole('button', { name: /^.?.? ?Seguir$/ })).toBeInTheDocument();
+    expect(pedidos).toEqual(['POST', 'DELETE']);
   });
 });
 

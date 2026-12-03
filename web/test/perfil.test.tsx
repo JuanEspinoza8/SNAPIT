@@ -63,12 +63,13 @@ describe('perfil', () => {
     renderConSesion('/perfil', { '/perfil': <PaginaPerfil /> });
 
     expect(await screen.findByRole('heading', { name: 'Ana María Vecina', level: 1 })).toBeInTheDocument();
-    expect(screen.getByText('ana@ejemplo.com')).toBeInTheDocument();
-    expect(screen.getByText('Vecino')).toBeInTheDocument();
+    // Debajo del nombre, el correo y el rol juntos.
+    expect(screen.getByText('ana@ejemplo.com · Vecino')).toBeInTheDocument();
 
     const reportes = screen.getByRole('region', { name: 'Mis reportes' });
     expect(await within(reportes).findByText('Cordón sin rampa')).toBeInTheDocument();
-    expect(within(reportes).getByRole('link', { name: /Reportar/ })).toHaveAttribute('href', '/reportar');
+    // «Reportar un problema» está arriba, junto a «Editar perfil», como los botones de un perfil.
+    expect(screen.getByRole('link', { name: 'Reportar un problema' })).toHaveAttribute('href', '/reportar');
     expect(pedidosMisReportes).toBe(1);
   });
 
@@ -90,9 +91,9 @@ describe('perfil', () => {
     sesionDe('OPERADOR');
     renderConSesion('/perfil', { '/perfil': <PaginaPerfil /> });
 
-    expect(await screen.findByText('Operador')).toBeInTheDocument();
+    expect(await screen.findByText(/· Operador$/)).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Mis reportes' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Los reportes los hacen los vecinos/)).toBeInTheDocument();
+    expect(screen.getByText(/Desde tu rol gestionás los reportes/)).toBeInTheDocument();
     expect(pedidosMisReportes).toBe(0);
   });
 });

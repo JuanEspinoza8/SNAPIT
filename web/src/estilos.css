@@ -100,13 +100,83 @@ body {
 /* Marcadores del mapa: HTML dentro de un divIcon de Leaflet. El color de fondo sale de ESTADOS (estados.ts).
    El mapa es claro en los dos temas: lo que va encima usa los colores fijos (marcador-*), nunca los del tema. */
 .marcador-punto {
-  display: inline-block;
-  width: 26px;
-  height: 26px;
+  /* El ícono de la categoría va centrado adentro, en el color del borde (blanco), que se lee sobre cualquier
+     estado. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-marcador-borde);
+  width: 32px;
+  height: 32px;
   border: 3px solid var(--color-marcador-borde);
   border-radius: 9999px;
   box-shadow: 0 1px 4px color-mix(in srgb, var(--color-marcador-trazo) 40%, transparent);
 }
+/* Zona roja: muchos vecinos reportaron lo mismo. El punto late con un anillo rojo, y alrededor se pinta un
+   círculo (Circle de Leaflet, clase zona-roja). Si el sistema pide menos movimiento, el anillo queda quieto. */
+.marcador-punto--zona {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-marcador-zona) 55%, transparent);
+}
+.zona-roja {
+  fill: var(--color-marcador-zona);
+  stroke: var(--color-marcador-zona);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .marcador-punto--zona {
+    animation: latir 1.6s ease-out infinite;
+  }
+  .zona-roja {
+    animation: respirar 2.4s ease-in-out infinite;
+  }
+}
+@keyframes latir {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-marcador-zona) 70%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 16px color-mix(in srgb, var(--color-marcador-zona) 0%, transparent);
+  }
+}
+@keyframes respirar {
+  0%,
+  100% {
+    fill-opacity: 0.12;
+  }
+  50% {
+    fill-opacity: 0.28;
+  }
+}
+/* Lo que ya pasó (un día anterior): más tenue, para distinguirlo de lo que sigue. */
+.marcador-punto--paso {
+  opacity: 0.7;
+  filter: saturate(0.6);
+}
+/* El pin de cada reporte al acercarse: la foto del vecino en un círculo con punta. */
+.pin-foto {
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--color-marcador-borde);
+  border-radius: 9999px;
+  overflow: hidden;
+  background-color: var(--color-marcador-trazo);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--color-marcador-trazo) 50%, transparent);
+  transition: transform 150ms ease-out;
+}
+.pin-foto:hover {
+  transform: scale(1.15);
+}
+.pin-foto--chico {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-width: 2px;
+}
+.pin-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 /* En revisión: borde punteado, para que no dependa solo del color. */
 .marcador-punto--revision {
   border-style: dashed;
@@ -134,4 +204,58 @@ body {
   height: 22px;
   border-width: 2px;
   font-size: 0.75rem;
+}
+
+/* Entradas suaves: un bloque aparece subiendo apenas. Con style="--i: N" cada uno entra un poco después del
+   anterior, en cascada. Si el sistema pide menos movimiento, aparece quieto. */
+@layer components {
+  .entra {
+    animation: entrar 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+}
+
+@keyframes entrar {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entra {
+    animation: none;
+  }
+}
+
+/* El logo del encabezado se sacude apenas al pasar el mouse: unos grados para cada lado, menos de medio segundo.
+   Si el sistema pide menos movimiento, se queda quieto. */
+@keyframes sacudir {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(-4deg);
+  }
+  40% {
+    transform: rotate(3.5deg);
+  }
+  60% {
+    transform: rotate(-2.5deg);
+  }
+  80% {
+    transform: rotate(1.5deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .logo-sacude:hover img,
+  .logo-sacude:focus-visible img {
+    animation: sacudir 450ms ease-in-out;
+  }
 }

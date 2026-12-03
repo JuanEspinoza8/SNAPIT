@@ -46,12 +46,40 @@ class ZonaPiloto {
   ];
 }
 
+/// Un incidente que el recorrido esquivó: por él da la vuelta (un incendio
+/// en la cuadra, una obra).
+class IncidenteEvitado {
+  const IncidenteEvitado({
+    required this.id,
+    required this.categoria,
+    required this.direccion,
+    required this.punto,
+  });
+
+  factory IncidenteEvitado.desdeJson(Map<String, dynamic> json) =>
+      IncidenteEvitado(
+        id: json['id'] as int,
+        categoria: json['categoria'] as String,
+        direccion: json['direccion'] as String?,
+        punto: LatLng(
+          (json['lat'] as num).toDouble(),
+          (json['lon'] as num).toDouble(),
+        ),
+      );
+
+  final int id;
+  final String categoria;
+  final String? direccion;
+  final LatLng punto;
+}
+
 /// El recorrido que calcula el servidor (`GET /recorridos`).
 class Recorrido {
   const Recorrido({
     required this.distanciaMetros,
     required this.minutosEstimados,
     required this.traza,
+    this.evitados = const [],
   });
 
   factory Recorrido.desdeJson(Map<String, dynamic> json) => Recorrido(
@@ -61,6 +89,10 @@ class Recorrido {
       for (final punto in (json['geometria'] as Map)['coordinates'] as List)
         _desdeGeoJson(punto as List),
     ],
+    evitados: [
+      for (final evitado in json['evitados'] as List? ?? const [])
+        IncidenteEvitado.desdeJson(evitado as Map<String, dynamic>),
+    ],
   );
 
   final int distanciaMetros;
@@ -68,6 +100,9 @@ class Recorrido {
 
   /// Los puntos del camino, del origen al destino.
   final List<LatLng> traza;
+
+  /// Lo que esquivó: la app avisa por qué da la vuelta.
+  final List<IncidenteEvitado> evitados;
 
   /// "450 m" o "1,2 km", para mostrar y para el lector de pantalla.
   String get distancia => distanciaMetros < 1000

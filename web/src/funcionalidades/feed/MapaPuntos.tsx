@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { MapContainer, Marker, TileLayer, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { ESTADOS } from '../mapa/estados.js';
+import { svgDeCategoria } from '../mapa/iconosCategoria.js';
 import type { EstadoVisible } from '../mapa/tipos.js';
 
 export interface PuntoFeed {
@@ -22,13 +23,14 @@ interface Props {
   fijo?: boolean;
 }
 
-const icono = (estado: EstadoVisible, destacado: boolean) =>
+// Adentro, el ícono de la categoría (el título del punto), como en el mapa de incidentes.
+const icono = (estado: EstadoVisible, destacado: boolean, categoria: string) =>
   L.divIcon({
     className: '',
     html: `<div class="marcador-punto ${ESTADOS[estado].clase}"${
       destacado ? ' style="transform:scale(1.4)"' : ''
-    }></div>`,
-    iconSize: [26, 26],
+    }>${svgDeCategoria(categoria)}</div>`,
+    iconSize: [32, 32],
   });
 
 /** Encuadra todos los puntos cada vez que cambian (por ejemplo, al cargar otra página del feed). */
@@ -72,7 +74,7 @@ export function MapaPuntos({ puntos, destacado = null, alElegir, fijo = false }:
         <Marker
           key={punto.id}
           position={[punto.lat, punto.lon]}
-          icon={icono(punto.estado, punto.id === destacado)}
+          icon={icono(punto.estado, punto.id === destacado, punto.titulo)}
           zIndexOffset={punto.id === destacado ? 1000 : 0}
           title={punto.titulo}
           eventHandlers={alElegir ? { click: () => alElegir(punto.id) } : undefined}

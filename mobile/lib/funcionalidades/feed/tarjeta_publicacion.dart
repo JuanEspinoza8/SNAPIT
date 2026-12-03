@@ -165,51 +165,46 @@ class TarjetaPublicacion extends StatelessWidget {
                   ),
                 ),
               ),
-              // Nivel 3: el problema, en un panel con su propio fondo y borde.
+              // El problema, directo sobre la tarjeta: sin un recuadro propio,
+              // que se veía como una tarjeta encima de otra.
               Padding(
-                padding: const EdgeInsets.all(Espacio.md),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: niveles.panel,
-                    borderRadius: BorderRadius.circular(radioBorde),
-                    border: Border.all(color: niveles.borde),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(Espacio.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.all(Espacio.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: Espacio.sm,
+                      runSpacing: Espacio.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Wrap(
-                          spacing: Espacio.sm,
-                          runSpacing: Espacio.sm,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              p.categoriaNombre,
-                              style: tema.textTheme.titleMedium,
-                            ),
-                            EtiquetaGravedad(p.gravedad),
-                          ],
-                        ),
-                        if (p.derivadoA != null) ...[
-                          const SizedBox(height: Espacio.sm),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.apartment_outlined,
-                                size: 16,
-                                color: esquema.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: Espacio.xs),
-                              Expanded(child: DerivadoA(p.derivadoA)),
-                            ],
+                        Text(
+                          p.categoriaNombre,
+                          style: tema.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
-                        ],
+                        ),
+                        EtiquetaGravedad(p.gravedad),
                       ],
                     ),
-                  ),
+                    if (p.derivadoA != null) ...[
+                      const SizedBox(height: Espacio.sm),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.apartment_outlined,
+                            size: 16,
+                            color: esquema.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: Espacio.xs),
+                          Expanded(child: DerivadoA(p.derivadoA)),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
               ),
+              // Los comentarios, en su franja: un nivel más, como en Instagram.
+              ComentariosEnFeed(p, fondo: niveles.panel, borde: niveles.borde),
               // Abajo, el estado en una franja más marcada.
               DecoratedBox(
                 decoration: BoxDecoration(

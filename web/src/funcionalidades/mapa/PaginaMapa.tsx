@@ -1,10 +1,13 @@
 import { useCallback, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { EncabezadoPagina } from '../../compartido/componentes/EncabezadoPagina.js';
+import { IconoMapa } from '../../compartido/componentes/Iconos.js';
 import { useCategorias } from '../../compartido/catalogo/categorias.js';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { BotonReportar } from '../../compartido/componentes/BotonReportar.js';
 import { aErrorApi } from '../../compartido/red/error.js';
 import { useIncidentes } from './consultas.js';
+import { nombreDelDia } from './dias.js';
 import { ESTADOS } from './estados.js';
 import { FichaIncidente } from './FichaIncidente.js';
 import { FiltrosMapa } from './FiltrosMapa.js';
@@ -32,10 +35,16 @@ export function PaginaMapa() {
 
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-2xl font-semibold text-texto">Mapa</h1>
-        <BotonReportar />
-      </div>
+      <EncabezadoPagina
+        icono={<IconoMapa className="h-6 w-6" />}
+        titulo="Mapa"
+        descripcion={
+          filtros.dia
+            ? `Lo que se reportó el ${nombreDelDia(filtros.dia)}, aunque ya haya pasado. Lo que ya no está, más tenue.`
+            : 'Lo que está pasando en la ciudad, por estado. Tocá un punto para ver su ficha.'
+        }
+        acciones={<BotonReportar />}
+      />
 
       <FiltrosMapa
         filtros={filtros}
@@ -98,6 +107,17 @@ export function PaginaMapa() {
                   className={`marcador-punto marcador-punto--chico ${ESTADOS.REGISTRADO.clase} marcador-punto--revision`}
                 />
                 Borde punteado: todavía en revisión
+              </li>
+              <li className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className={`marcador-punto marcador-punto--chico ${ESTADOS.VERIFICADO.clase} marcador-punto--zona`}
+                />
+                Zona roja: muchos vecinos reportaron lo mismo
+              </li>
+              <li className="flex items-center gap-2">
+                <span aria-hidden="true" className="pin-foto pin-foto--chico" />
+                Acercá el mapa para ver la foto de cada vecino, en el lugar donde la sacó
               </li>
               <li className="flex items-center gap-2">
                 <span aria-hidden="true" className="marcador-grupo marcador-grupo--chico">

@@ -38,7 +38,8 @@ export function useIrAlIngreso() {
  * El corazón con el contador. Lo usa el vecino; el operador y el administrador solo ven el número. Si el servidor
  * lo rechaza, el contador queda como estaba y se dice por qué.
  */
-export function BotonMeGusta({ reporte }: { reporte: ReportePublico }) {
+/** Con [cerrado] (lo que ya pasó) solo muestra cuántos me gusta tiene. */
+export function BotonMeGusta({ reporte, cerrado = false }: { reporte: ReportePublico; cerrado?: boolean }) {
   const { conSesion, vecino } = usePermisos();
   const { irAlIngreso } = useIrAlIngreso();
   const meGusta = useMeGusta(reporte.id);
@@ -46,7 +47,7 @@ export function BotonMeGusta({ reporte }: { reporte: ReportePublico }) {
   const cantidad = reporte.cantidadMeGusta;
   const texto = cantidad === 1 ? '1 me gusta' : `${cantidad} me gusta`;
 
-  if (conSesion && !vecino) {
+  if ((conSesion && !vecino) || cerrado) {
     return (
       <span className="inline-flex items-center gap-1 text-sm font-semibold text-texto-secundario">
         <span aria-hidden="true">♡</span> {texto}
@@ -84,7 +85,7 @@ export function BotonMeGusta({ reporte }: { reporte: ReportePublico }) {
  * nuevo (en una publicación, el de SnapIt queda primero), con la caja para comentar. Cada uno puede editar o
  * eliminar los suyos; el operador y el administrador eliminan cualquiera.
  */
-export function SeccionComentarios({ sobre }: { sobre: Comentable }) {
+export function SeccionComentarios({ sobre, cerrado = false }: { sobre: Comentable; cerrado?: boolean }) {
   const comentarios = useComentarios(sobre);
   const { conSesion, vecino } = usePermisos();
   const { estado } = useIrAlIngreso();
@@ -109,8 +110,9 @@ export function SeccionComentarios({ sobre }: { sobre: Comentable }) {
           ))}
         </ul>
       )}
-      {vecino && <CajaComentario sobre={sobre} />}
-      {!conSesion && (
+      {cerrado && <p className="text-sm text-texto-secundario">Ya pasó: no se puede comentar.</p>}
+      {vecino && !cerrado && <CajaComentario sobre={sobre} />}
+      {!conSesion && !cerrado && (
         <p className="text-sm text-texto-secundario">
           <Link to="/ingreso" state={estado} className="font-semibold text-primario hover:underline">
             Ingresá
@@ -291,5 +293,102 @@ function FilaComentario({ comentario, sobre }: { comentario: Comentario; sobre: 
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * Los comentarios en el feed, como en Instagram: los dos más recientes (el nombre en negrita y el texto, hasta dos
+ * renglones), «Ver los N comentarios» si hay más, y una caja de una línea para comentar sin salir del feed. Toda
+ * la conversación se lee y se edita en la publicación.
+ */
+export function ComentariosEnFeed({
+  reporteId,
+  recientes,
+  cantidad,
+}: {
+  reporteId: number;
+  recientes: Comentario[];
+  cantidad: number;
+}) {
+  const { vecino } = usePermisos();
+  if (cantidad === 0 && !vecino) return null;
+  return (
+    // Una franja con otro tono, entre el problema y el estado: un nivel más de la tarjeta, sin recuadro encima.
+    <div className="flex flex-col gap-3 border-t border-borde-tarjeta bg-superficie px-4 py-3">
+      {cantidad > recientes.length && (
+        <Link
+          to={`/reporte/${reporteId}`}
+          className="self-start text-sm font-semibold text-texto-secundario hover:text-texto hover:underline"
+        >
+          {`Ver los ${cantidad} comentarios`}
+        </Link>
+      )}
+      {recientes.length > 0 && (
+        <ul aria-label="Comentarios recientes" className="flex flex-col gap-3">
+          {recientes.map((comentario) => (
+            <li key={comentario.id} className="flex items-start gap-3">
+              <Avatar autor={comentario.autor} chico />
+              <div className="min-w-0 flex-1">
+                <p className="line-clamp-2 break-words text-sm text-texto">
+                  <span className="font-semibold">{comentario.autor.nombre}</span> {comentario.texto}
+                </p>
+                <p className="text-xs text-texto-secundario">
+                  {haceCuanto(comentario.creadoEn)}
+                  {comentario.editadoEn && ' · editado'}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {vecino && <ComentarRapido reporteId={reporteId} />}
+    </div>
+  );
+}
+
+/** La caja de una línea del feed: «Agregá un comentario…» y «Publicar», que aparece al escribir. */
+function ComentarRapido({ reporteId }: { reporteId: number }) {
+  const { comentar } = useAccionesSociales({ tipo: 'reporte', id: reporteId });
+  const [texto, setTexto] = useState('');
+  const limpio = texto.trim();
+  const id = `comentar-feed-${reporteId}`;
+
+  function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    if (!limpio || limpio.length > MAXIMO_COMENTARIO) return;
+    comentar.mutate(limpio, { onSuccess: () => setTexto('') });
+  }
+
+  return (
+    <form
+      onSubmit={enviar}
+      className="flex items-center gap-2 rounded-full border border-borde bg-superficie-alterna px-4 py-1.5 focus-within:border-texto-secundario"
+    >
+      <label htmlFor={id} className="sr-only">
+        Agregá un comentario
+      </label>
+      <input
+        id={id}
+        value={texto}
+        maxLength={MAXIMO_COMENTARIO}
+        onChange={(evento) => setTexto(evento.target.value)}
+        placeholder="Agregá un comentario…"
+        className="min-w-0 flex-1 bg-transparent py-1 text-sm text-texto placeholder:text-texto-secundario focus:outline-none"
+      />
+      {limpio && (
+        <button
+          type="submit"
+          disabled={comentar.isPending}
+          className="text-sm font-semibold text-texto hover:underline disabled:opacity-50"
+        >
+          {comentar.isPending ? 'Publicando…' : 'Publicar'}
+        </button>
+      )}
+      {comentar.isError && (
+        <span role="alert" className="text-sm text-peligro">
+          {aErrorApi(comentar.error).mensaje}
+        </span>
+      )}
+    </form>
   );
 }

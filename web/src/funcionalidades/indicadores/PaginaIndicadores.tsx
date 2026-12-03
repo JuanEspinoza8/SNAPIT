@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { NumeroAnimado } from '../../compartido/componentes/NumeroAnimado.js';
+import { EncabezadoPagina } from '../../compartido/componentes/EncabezadoPagina.js';
+import { IconoIndicadores } from '../../compartido/componentes/Iconos.js';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { Campo } from '../../compartido/componentes/Campo.js';
 import { CampoSelecto } from '../../compartido/componentes/CampoSelecto.js';
@@ -31,13 +34,11 @@ export function PaginaIndicadores() {
   return (
     <section className="flex flex-col gap-8">
       <div className="flex flex-col gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-texto">Indicadores</h1>
-          <p className="text-sm text-texto-secundario">
-            Cómo viene tu organismo en un período: cuánto entra, cuánto se resuelve, cuánto tarda y dónde se
-            concentran los problemas.
-          </p>
-        </div>
+        <EncabezadoPagina
+          icono={<IconoIndicadores className="h-6 w-6" />}
+          titulo="Indicadores"
+          descripcion="Cómo viene tu organismo en un período: cuánto entra, cuánto se resuelve, cuánto tarda y dónde se concentran los problemas."
+        />
         <form
           onSubmit={(evento) => evento.preventDefault()}
           noValidate
@@ -128,23 +129,34 @@ function Panel({ filtros }: { filtros: FiltrosIndicadores | null }) {
 }
 
 /** Los cuatro números de arriba, para leer el período de un vistazo. */
+const porcentaje = (valor: number) => `${decimal(valor)} %`;
+
 function Tarjetas({ indicadores }: { indicadores: Indicadores }) {
   const { abiertos, nuevos, resueltos, desestimados } = resumen(indicadores);
   const tarjetas = [
     {
       titulo: 'Abiertos',
-      valor: String(abiertos),
+      valor: <NumeroAnimado valor={abiertos} />,
       detalle: 'Entraron en el período y siguen abiertos (sin los caducados)',
     },
     {
       titulo: 'Nuevos',
-      valor: String(nuevos),
+      valor: <NumeroAnimado valor={nuevos} />,
       detalle: 'Entraron en el período, también los que después caducaron',
     },
-    { titulo: 'Resueltos', valor: String(resueltos), detalle: 'Incidentes resueltos en el período' },
+    {
+      titulo: 'Resueltos',
+      valor: <NumeroAnimado valor={resueltos} />,
+      detalle: 'Incidentes resueltos en el período',
+    },
     {
       titulo: 'Reportes desestimados',
-      valor: desestimados.porcentaje === null ? '—' : `${decimal(desestimados.porcentaje)} %`,
+      valor:
+        desestimados.porcentaje === null ? (
+          '—'
+        ) : (
+          <NumeroAnimado valor={desestimados.porcentaje} formato={porcentaje} />
+        ),
       detalle:
         desestimados.porcentaje === null
           ? 'No llegaron reportes en el período'
@@ -153,8 +165,13 @@ function Tarjetas({ indicadores }: { indicadores: Indicadores }) {
   ];
   return (
     <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {tarjetas.map((tarjeta) => (
-        <div key={tarjeta.titulo} className="tarjeta p-4">
+      {tarjetas.map((tarjeta, indice) => (
+        // Una línea amarilla arriba de cada número y una entrada en cascada.
+        <div
+          key={tarjeta.titulo}
+          className="tarjeta entra border-t-4 border-t-acento p-4"
+          style={{ '--i': indice } as CSSProperties}
+        >
           <dt className="text-sm text-texto-secundario">{tarjeta.titulo}</dt>
           <dd className="text-3xl font-semibold tabular-nums text-texto">{tarjeta.valor}</dd>
           <dd className="text-xs text-texto-secundario">{tarjeta.detalle}</dd>

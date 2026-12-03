@@ -42,6 +42,11 @@ export const esquemaFiltros = z
     estado: z.enum(ESTADOS_VISIBLES, { error: `Tiene que ser ${ESTADOS_VISIBLES.join(', ')}` }).optional(),
     desde: fecha.optional(),
     hasta: fecha.optional(),
+    // Un día anterior (AAAA-MM-DD), hasta 7 atrás: lo que se reportó ese día, aunque ya haya caducado.
+    dia: z
+      .string({ error: 'Tiene que ser una fecha AAAA-MM-DD' })
+      .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'Tiene que ser una fecha AAAA-MM-DD' })
+      .optional(),
     // El rectángulo que se ve en el mapa: así el cliente pide solo lo que entra en pantalla.
     bbox: coordenadas.optional(),
     // El nombre tal como lo devuelve GET /api/barrios.
@@ -52,16 +57,30 @@ export const esquemaFiltros = z
       .max(250, { error: 'Puede tener hasta 250 caracteres' })
       .optional(),
   })
-  .transform(({ desde, hasta, bbox, ...resto }) => ({
+  .transform(({ desde, hasta, dia, bbox, ...resto }) => ({
     ...resto,
     desde: desde ? inicioDe(desde) : undefined,
     hasta: hasta ? finDe(hasta) : undefined,
+    dia: dia ? { texto: dia, inicio: inicioDe(dia), fin: finDe(dia) } : undefined,
     bbox: bbox ? { oeste: bbox[0], sur: bbox[1], este: bbox[2], norte: bbox[3] } : undefined,
   }))
   .refine(({ desde, hasta }) => !desde || !hasta || desde <= hasta, {
     error: 'No puede ser anterior a desde',
     path: ['hasta'],
-  });
+  })
+  .refine(({ dia, desde, hasta }) => !dia || (!desde && !hasta), {
+    error: 'Un día no se combina con desde o hasta',
+    path: ['dia'],
+  })
+  .refine(
+    ({ dia }) => {
+      if (!dia) return true;
+      const ahora = Date.now();
+      // De hoy hasta 7 días atrás, en hora de Argentina.
+      return dia.inicio.getTime() <= ahora && dia.fin.getTime() >= ahora - (7 + 1) * 86_400_000;
+    },
+    { error: 'Tiene que ser de los últimos 7 días', path: ['dia'] },
+  );
 
 export type Filtros = z.output<typeof esquemaFiltros>;
 

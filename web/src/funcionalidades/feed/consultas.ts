@@ -196,3 +196,24 @@ export function useAccionesSociales(sobre: Comentable) {
     }),
   };
 }
+
+/** Si el vecino sigue el problema, para avisarle sus cambios en la app. Solo se pregunta por un vecino. */
+export function useSeguimiento(incidenteId: number, activa: boolean) {
+  const { pedir, quien } = usePedir();
+  return useQuery({
+    queryKey: ['incidente', incidenteId, 'seguimiento', quien],
+    queryFn: () => pedir<{ siguiendo: boolean }>(`incidentes/${incidenteId}/seguimiento`),
+    enabled: activa,
+  });
+}
+
+/** Seguir o dejar de seguir el problema. Al salir bien, el botón pasa al otro estado. */
+export function useCambiarSeguimiento(incidenteId: number) {
+  const pedir = usePedirConSesion();
+  const consulta = useQueryClient();
+  return useMutation({
+    mutationFn: (seguir: boolean) =>
+      pedir<void>(`incidentes/${incidenteId}/seguimiento`, { metodo: seguir ? 'POST' : 'DELETE' }),
+    onSuccess: () => consulta.invalidateQueries({ queryKey: ['incidente', incidenteId, 'seguimiento'] }),
+  });
+}

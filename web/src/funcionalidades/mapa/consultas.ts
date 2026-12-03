@@ -23,6 +23,7 @@ export function rutaIncidentes(filtros: FiltrosMapa, vista: Rectangulo | null) {
   if (filtros.estado) parametros.set('estado', filtros.estado);
   if (filtros.desde) parametros.set('desde', filtros.desde);
   if (filtros.hasta) parametros.set('hasta', filtros.hasta);
+  if (filtros.dia) parametros.set('dia', filtros.dia);
   const consulta = parametros.toString();
   return consulta ? `incidentes?${consulta}` : 'incidentes';
 }

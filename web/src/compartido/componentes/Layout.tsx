@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useSesionPerdida } from '../red/clienteContexto.js';
 import { useSesion } from '../sesion/sesionContexto.js';
@@ -5,15 +6,32 @@ import { esAdministrador, esOperador, esVecino } from '../sesion/usuario.js';
 import type { Usuario } from '../sesion/usuario.js';
 import { useTema } from '../tema/tema.js';
 import { AvisoFlotante } from './AvisoFlotante.js';
+import {
+  IconoAdministracion,
+  IconoBandeja,
+  IconoIncidentes,
+  IconoIndicadores,
+  IconoInicio,
+  IconoMapa,
+  IconoPerfil,
+  IconoRevision,
+} from './Iconos.js';
 import logo from '../../assets/logo.png';
 
 // El inicio (el feed) y el mapa son públicos: están en el menú de todos los roles y también sin sesión.
-const INICIO = { ruta: '/', texto: 'Inicio' };
-const MAPA = { ruta: '/mapa', texto: 'Mapa' };
+const INICIO = { ruta: '/', texto: 'Inicio', icono: <IconoInicio /> };
+const MAPA = { ruta: '/mapa', texto: 'Mapa', icono: <IconoMapa /> };
+// Las secciones de gestión, con el mismo ícono que el encabezado de cada pantalla.
+const BANDEJA = { ruta: '/bandeja', texto: 'Bandeja', icono: <IconoBandeja /> };
+const REVISION = { ruta: '/revision', texto: 'Revisión', icono: <IconoRevision /> };
+const INCIDENTES = { ruta: '/incidentes', texto: 'Incidentes', icono: <IconoIncidentes /> };
+const INDICADORES = { ruta: '/indicadores', texto: 'Indicadores', icono: <IconoIndicadores /> };
+const ADMINISTRACION = { ruta: '/administracion', texto: 'Administración', icono: <IconoAdministracion /> };
 
 interface Seccion {
   ruta: string;
   texto: string;
+  icono: ReactNode;
   /** Para el lector de pantalla y el cartel del mouse, cuando el texto solo no dice adónde lleva. */
   etiqueta?: string;
 }
@@ -23,6 +41,7 @@ interface Seccion {
 const perfil = (usuario: Usuario): Seccion => ({
   ruta: '/perfil',
   texto: usuario.nombre,
+  icono: <IconoPerfil />,
   etiqueta: `${usuario.nombre}: tu perfil${esVecino(usuario) ? ' y tus reportes' : ''}`,
 });
 
@@ -32,40 +51,25 @@ function seccionesDe(usuario: Usuario): Seccion[] {
     return [INICIO, MAPA, perfil(usuario)];
   }
   if (esOperador(usuario)) {
-    return [
-      INICIO,
-      MAPA,
-      { ruta: '/bandeja', texto: 'Bandeja' },
-      { ruta: '/revision', texto: 'Revisión' },
-      { ruta: '/incidentes', texto: 'Incidentes' },
-      { ruta: '/indicadores', texto: 'Indicadores' },
-      perfil(usuario),
-    ];
+    return [INICIO, MAPA, BANDEJA, REVISION, INCIDENTES, INDICADORES, perfil(usuario)];
   }
   if (esAdministrador(usuario)) {
-    return [
-      INICIO,
-      MAPA,
-      { ruta: '/bandeja', texto: 'Bandeja' },
-      { ruta: '/revision', texto: 'Revisión' },
-      { ruta: '/incidentes', texto: 'Incidentes' },
-      { ruta: '/indicadores', texto: 'Indicadores' },
-      { ruta: '/administracion', texto: 'Administración' },
-      perfil(usuario),
-    ];
+    return [INICIO, MAPA, BANDEJA, REVISION, INCIDENTES, INDICADORES, ADMINISTRACION, perfil(usuario)];
   }
   return [INICIO, MAPA];
 }
 
 /**
- * Los enlaces del menú: al pasar el mouse, el texto se oscurece y aparece una línea fina debajo, que crece desde el
- * centro. La sección activa la tiene fija. Sin movimiento si el sistema pide reducirlo.
+ * Los enlaces del menú, cada uno con su ícono: al pasar el mouse, el texto se oscurece y aparece una línea debajo,
+ * que crece desde el centro. La sección activa la tiene fija, en el amarillo de la marca. Sin movimiento si el
+ * sistema pide reducirlo.
  */
 const ENLACE_MENU =
-  'relative rounded-md px-3 py-2 text-sm transition-colors duration-200 ' +
-  'after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full ' +
-  'after:bg-texto after:transition-transform after:duration-300 after:ease-out motion-reduce:after:transition-none';
-const ENLACE_INACTIVO = 'text-texto-secundario after:scale-x-0 hover:text-texto hover:after:scale-x-100';
+  'relative inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm transition-colors duration-200 ' +
+  'after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0.5 after:h-[3px] after:rounded-full ' +
+  'after:bg-acento after:transition-transform after:duration-300 after:ease-out motion-reduce:after:transition-none';
+const ENLACE_INACTIVO =
+  'text-texto-secundario after:scale-x-0 hover:bg-superficie-alterna hover:text-texto hover:after:scale-x-100';
 const ENLACE_ACTIVO = 'font-semibold text-texto after:scale-x-100';
 
 /** Pasa del tema oscuro al claro y al revés. Dice a cuál lleva, no en cuál está. Al pasar el mouse, gira. */
@@ -100,13 +104,15 @@ export function Layout() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-superficie text-texto">
+      {/* Una franja fina con el amarillo del sol del logo: la firma de la marca arriba de todo. */}
+      <div aria-hidden="true" className="h-1 bg-acento" />
       <header className="border-b border-borde bg-superficie">
         <div
           className={`mx-auto flex w-full ${ANCHO} flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3`}
         >
           <Link
             to="/"
-            className="rounded-md transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primario"
+            className="logo-sacude rounded-md focus-visible:outline-2 focus-visible:outline-primario"
           >
             {/* El logo ya trae su fondo negro: se lee igual en el tema claro y en el oscuro. */}
             <img src={logo} alt="SnapIt, ir al inicio" className="h-9 w-auto" />
@@ -125,10 +131,11 @@ export function Layout() {
                   // El nombre puede tener hasta 120 caracteres: se recorta para no salirse del ancho de un
                   // celular. Los demás textos del menú entran sobrados.
                   className={({ isActive }) =>
-                    `${ENLACE_MENU} max-w-40 truncate sm:max-w-64 ${isActive ? ENLACE_ACTIVO : ENLACE_INACTIVO}`
+                    `${ENLACE_MENU} max-w-40 sm:max-w-64 ${isActive ? ENLACE_ACTIVO : ENLACE_INACTIVO}`
                   }
                 >
-                  {seccion.texto}
+                  {seccion.icono}
+                  <span className="truncate">{seccion.texto}</span>
                 </NavLink>
               ))}
               <BotonTema />
@@ -144,9 +151,11 @@ export function Layout() {
             estado === 'sinSesion' && (
               <nav className="flex flex-wrap items-center gap-1">
                 <Link to={INICIO.ruta} className={`${ENLACE_MENU} ${ENLACE_INACTIVO} whitespace-nowrap`}>
+                  {INICIO.icono}
                   {INICIO.texto}
                 </Link>
                 <Link to={MAPA.ruta} className={`${ENLACE_MENU} ${ENLACE_INACTIVO} whitespace-nowrap`}>
+                  {MAPA.icono}
                   {MAPA.texto}
                 </Link>
                 <BotonTema />
@@ -155,7 +164,7 @@ export function Layout() {
                 </Link>
                 <Link
                   to="/registro"
-                  className="whitespace-nowrap rounded-md bg-primario px-3 py-2 text-sm font-semibold text-sobre-primario transition duration-200 hover:opacity-90 hover:shadow-md motion-safe:hover:-translate-y-px"
+                  className="whitespace-nowrap rounded-md bg-acento px-3 py-2 text-sm font-semibold text-sobre-acento transition duration-200 hover:shadow-md motion-safe:hover:-translate-y-px"
                 >
                   Registrarse
                 </Link>

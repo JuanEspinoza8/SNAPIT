@@ -8,7 +8,7 @@ import {
   IconoVecinos,
 } from '../../compartido/componentes/Iconos.js';
 import { EtiquetaEstado } from '../mapa/EtiquetaEstado.js';
-import { BotonMeGusta } from './Interacciones.js';
+import { BotonMeGusta, ComentariosEnFeed } from './Interacciones.js';
 import { Avatar, Carrusel, EtiquetaGravedad, NombreAutor } from './piezas.js';
 import type { Publicacion as Datos } from './tipos.js';
 
@@ -89,34 +89,27 @@ export function Publicacion({ publicacion: p, alResaltar }: Props) {
         >
           <IconoComentario /> {comentarios}
         </Link>
-        {comentarios > 0 && (
-          <Link
-            to={`/reporte/${p.id}`}
-            className="ml-auto text-sm text-texto-secundario hover:text-texto hover:underline"
-          >
-            {comentarios === 1 ? 'Ver el comentario' : `Ver los ${comentarios} comentarios`}
-          </Link>
+      </div>
+
+      {/* El problema, directo sobre la tarjeta: sin un recuadro propio, que se veía como una tarjeta encima de
+          otra. Lo separan las franjas de las acciones y del estado. */}
+      <div className="flex flex-col gap-2 px-4 py-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg font-semibold text-texto">{p.categoria.nombre}</h2>
+          <EtiquetaGravedad gravedad={p.severidad} />
+        </div>
+        {p.derivadoA && (
+          <p className="flex items-center gap-1.5 text-sm text-texto-secundario">
+            <IconoArea />
+            <span>
+              Le corresponde al área de <span className="font-semibold text-texto">{p.derivadoA.nombre}</span>
+            </span>
+          </p>
         )}
       </div>
 
-      {/* Nivel 3, el problema: un panel con su propio fondo y borde, dentro de la tarjeta. */}
-      <div className="p-3">
-        <div className="flex flex-col gap-2 rounded-md border border-borde bg-superficie p-3 shadow-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-texto">{p.categoria.nombre}</h2>
-            <EtiquetaGravedad gravedad={p.severidad} />
-          </div>
-          {p.derivadoA && (
-            <p className="flex items-center gap-1.5 text-sm text-texto-secundario">
-              <IconoArea />
-              <span>
-                Le corresponde al área de{' '}
-                <span className="font-semibold text-texto">{p.derivadoA.nombre}</span>
-              </span>
-            </p>
-          )}
-        </div>
-      </div>
+      {/* Los comentarios más recientes y la caja para comentar, como en Instagram. */}
+      <ComentariosEnFeed reporteId={p.id} recientes={p.comentariosRecientes ?? []} cantidad={comentarios} />
 
       {/* Abajo, el estado en una franja más oscura. Con varios vecinos, lleva a la ficha que junta sus
           reportes; con uno solo, todo el problema ya está en la publicación. */}

@@ -4,6 +4,7 @@ import '../../compartido/red/error_api.dart';
 import '../../compartido/sesion/sesion.dart';
 import 'modelos.dart';
 import 'repositorio_feed.dart';
+import 'social.dart';
 
 /// Lo que ya se cargó del feed y cómo viene la página siguiente.
 class EstadoFeed {
@@ -89,6 +90,7 @@ class FeedNotifier extends AsyncNotifier<EstadoFeed> {
     bool? yaMeGusta,
     int? cantidadMeGusta,
     int? cantidadComentarios,
+    List<Comentario>? comentariosRecientes,
   }) {
     final actual = state.value;
     if (actual == null) return;
@@ -101,6 +103,7 @@ class FeedNotifier extends AsyncNotifier<EstadoFeed> {
                     yaMeGusta: yaMeGusta,
                     cantidadMeGusta: cantidadMeGusta,
                     cantidadComentarios: cantidadComentarios,
+                    comentariosRecientes: comentariosRecientes,
                   )
                 : p,
         ],

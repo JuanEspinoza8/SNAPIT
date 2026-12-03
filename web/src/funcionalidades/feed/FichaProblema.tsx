@@ -4,6 +4,7 @@ import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { Cargando } from '../../compartido/componentes/Cargando.js';
 import { formatearFecha, haceCuanto } from '../../compartido/formato/fechas.js';
 import { aErrorApi } from '../../compartido/red/error.js';
+import { AvisoYaPaso } from '../mapa/AvisoYaPaso.js';
 import { DerivadoA } from '../mapa/DerivadoA.js';
 import { EtiquetaEstado } from '../mapa/EtiquetaEstado.js';
 import { ESTADOS, ORDEN_ESTADOS } from '../mapa/estados.js';
@@ -27,6 +28,7 @@ export function CabeceraProblema({
   return (
     <div className="flex flex-col gap-3">
       <Titulo className="text-2xl font-semibold">{ficha.categoria.nombre}</Titulo>
+      {ficha.vigente === false && <AvisoYaPaso />}
       <div className="flex flex-wrap gap-2">
         <EtiquetaEstado estado={ficha.estado} />
         {ficha.severidad && <EtiquetaGravedad gravedad={ficha.severidad} />}

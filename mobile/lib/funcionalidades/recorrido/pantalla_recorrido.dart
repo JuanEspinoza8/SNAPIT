@@ -10,6 +10,7 @@ import '../../compartido/red/error_api.dart';
 import '../../compartido/rutas/rutas_app.dart';
 import '../../compartido/sesion/sesion.dart';
 import '../../compartido/tema/tema_app.dart';
+import '../mapa/iconos_categoria.dart';
 import '../mapa/mapa_incidentes.dart';
 import '../mapa/ubicacion.dart';
 import '../reportar/pantalla_elegir_punto.dart';
@@ -275,6 +276,18 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
                       ),
                     MarkerLayer(
                       markers: [
+                        // Lo que el recorrido esquivó, con el ícono de su
+                        // categoría: se ve por qué da la vuelta.
+                        for (final evitado in camino?.evitados ?? const [])
+                          Marker(
+                            point: evitado.punto,
+                            width: altoTactil,
+                            height: altoTactil,
+                            child: Semantics(
+                              label: 'Evitado: ${evitado.categoria}',
+                              child: _MarcaEvitado(evitado.categoria),
+                            ),
+                          ),
                         if (origen != null)
                           _marca(origen.punto, Icons.trip_origin, 'Origen'),
                         if (destino != null)
@@ -531,16 +544,25 @@ class _Resultado extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: switch (recorrido) {
-        AsyncValue(:final Recorrido value) => Row(
+        AsyncValue(:final Recorrido value) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.directions_walk, color: tema.colorScheme.primary),
-            const SizedBox(width: Espacio.sm),
-            Expanded(
-              child: Text(
-                '${value.distancia} · ${value.tiempo} caminando',
-                style: tema.textTheme.titleMedium,
-              ),
+            Row(
+              children: [
+                Icon(Icons.directions_walk, color: tema.colorScheme.primary),
+                const SizedBox(width: Espacio.sm),
+                Expanded(
+                  child: Text(
+                    '${value.distancia} · ${value.tiempo} caminando',
+                    style: tema.textTheme.titleMedium,
+                  ),
+                ),
+              ],
             ),
+            for (final evitado in value.evitados) ...[
+              const SizedBox(height: Espacio.sm),
+              _AvisoEvitado(evitado),
+            ],
           ],
         ),
         AsyncValue(:final error?) => _ErrorRecorrido(
@@ -549,6 +571,83 @@ class _Resultado extends StatelessWidget {
         ),
         _ => const Text('Calculando el recorrido…'),
       },
+    );
+  }
+}
+
+/// «Evitamos un incendio en Lanín 200»: por qué el recorrido da la vuelta.
+class _AvisoEvitado extends StatelessWidget {
+  const _AvisoEvitado(this.evitado);
+
+  final IncidenteEvitado evitado;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final donde = evitado.direccion == null ? '' : ' en ${evitado.direccion}';
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tema.colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(radioBorde),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(Espacio.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              iconoDeCategoria(evitado.categoria),
+              color: tema.colorScheme.onErrorContainer,
+            ),
+            const SizedBox(width: Espacio.sm),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: 'Evitamos: ${evitado.categoria}$donde. ',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const TextSpan(text: 'Te llevamos por otro camino.'),
+                  ],
+                ),
+                style: tema.textTheme.bodyMedium?.copyWith(
+                  color: tema.colorScheme.onErrorContainer,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// El incidente esquivado en el mapa: un círculo rojo con el ícono de su
+/// categoría (el fuego de un incendio).
+class _MarcaEvitado extends StatelessWidget {
+  const _MarcaEvitado(this.categoria);
+
+  final String categoria;
+
+  @override
+  Widget build(BuildContext context) {
+    final fijos = Theme.of(context).extension<ColoresFijos>()!;
+    return Center(
+      child: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: const Color(0xFFC53030),
+          shape: BoxShape.circle,
+          border: Border.all(color: fijos.marcadorBorde, width: 2),
+        ),
+        child: Icon(
+          iconoDeCategoria(categoria),
+          size: 20,
+          color: fijos.sobreEstado,
+        ),
+      ),
     );
   }
 }

@@ -331,6 +331,9 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
+    // Con los comentarios, la tarjeta es más alta: la línea puede quedar abajo.
+    await tester.ensureVisible(find.text('3 vecinos reportaron este problema'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('3 vecinos reportaron este problema'));
     await tester.pumpAndSettle();
     expect(find.byType(PantallaIncidente), findsOneWidget);

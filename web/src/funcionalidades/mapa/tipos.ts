@@ -12,6 +12,8 @@ export interface PuntoMapa {
   enRevision: boolean;
   primerReporteEn: string;
   cantidadReportes: number;
+  /** False en lo que ya no está en el mapa de hoy: solo aparece al volver a un día anterior. */
+  vigente?: boolean;
 }
 
 export interface FichaIncidente {
@@ -39,6 +41,8 @@ export interface FichaIncidente {
   /** F12: un temporal vence en `vigenteHasta`; un permanente no vence y `vigenteHasta` es null. */
   tipoVigencia: 'TEMPORAL' | 'PERMANENTE';
   vigenteHasta: string | null;
+  /** False si ya caducó: se lee una semana más, pero no se confirma, se sigue ni se comenta. */
+  vigente?: boolean;
 }
 
 export interface FiltrosMapa {
@@ -46,6 +50,8 @@ export interface FiltrosMapa {
   estado?: EstadoVisible;
   desde?: string;
   hasta?: string;
+  /** Un día anterior (AAAA-MM-DD): lo que se reportó ese día, aunque ya haya pasado. Sin él, el mapa de ahora. */
+  dia?: string;
 }
 
 /** Lo que otra pantalla le pasa a /mapa al navegar (estado del router): el punto donde arrancar. */

@@ -3,6 +3,7 @@ import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { Cargando } from '../../compartido/componentes/Cargando.js';
 import { aErrorApi } from '../../compartido/red/error.js';
 import { useFicha } from '../mapa/consultas.js';
+import { BotonSeguir } from './BotonSeguir.js';
 import { ConfirmarSigue } from './ConfirmarSigue.js';
 import {
   AntesYDespues,
@@ -55,7 +56,9 @@ export function PaginaIncidente() {
               )}
               <div className="flex flex-col gap-4 p-4">
                 <CabeceraProblema ficha={ficha.data} />
-                <ConfirmarSigue ficha={ficha.data} />
+                {/* Lo que ya pasó se lee, pero no se confirma ni se sigue. */}
+                {ficha.data.vigente !== false && <ConfirmarSigue ficha={ficha.data} />}
+                {ficha.data.vigente !== false && <BotonSeguir incidenteId={ficha.data.id} />}
               </div>
             </article>
 
@@ -63,7 +66,10 @@ export function PaginaIncidente() {
             {ficha.data.cantidadVecinos > 1 && <ReportesDelProblema id={ficha.data.id} />}
 
             <div className="tarjeta p-4">
-              <SeccionComentarios sobre={{ tipo: 'incidente', id: ficha.data.id }} />
+              <SeccionComentarios
+                sobre={{ tipo: 'incidente', id: ficha.data.id }}
+                cerrado={ficha.data.vigente === false}
+              />
             </div>
           </div>
 
