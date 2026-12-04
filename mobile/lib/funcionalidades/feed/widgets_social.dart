@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -100,17 +102,68 @@ class BotonMeGusta extends ConsumerStatefulWidget {
   ConsumerState<BotonMeGusta> createState() => _BotonMeGustaState();
 }
 
-class _BotonMeGustaState extends ConsumerState<BotonMeGusta> {
+class _BotonMeGustaState extends ConsumerState<BotonMeGusta>
+    with SingleTickerProviderStateMixin {
   var _enviando = false;
+
+  /// Optimista: lo que se ve mientras el servidor responde. Null es lo que
+  /// dice el reporte.
+  bool? _local;
+
+  /// El latido del corazón y el estallido, al dar el me gusta. Se crean en
+  /// initState: creados a demanda, el operador (que nunca los usa) los
+  /// crearía recién al desmontar el botón.
+  late final AnimationController _latido;
+  late final Animation<double> _escala;
+
+  @override
+  void initState() {
+    super.initState();
+    _latido = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 550),
+    );
+    // Se achica un instante, crece de más y se acomoda.
+    _escala = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 1, end: 0.75), weight: 15),
+      TweenSequenceItem(tween: Tween(begin: 0.75, end: 1.45), weight: 30),
+      TweenSequenceItem(tween: Tween(begin: 1.45, end: 0.92), weight: 25),
+      TweenSequenceItem(tween: Tween(begin: 0.92, end: 1), weight: 30),
+    ]).animate(CurvedAnimation(parent: _latido, curve: Curves.easeOut));
+  }
+
+  @override
+  void dispose() {
+    _latido.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final permisos = _permisos(ref);
-    final dado = widget.reporte.yaMeGusta;
-    final cantidad = widget.reporte.cantidadMeGusta;
+    final base = widget.reporte.yaMeGusta;
+    final dado = _local ?? base;
+    final cantidad =
+        widget.reporte.cantidadMeGusta +
+        (_local == null || _local == base ? 0 : (_local! ? 1 : -1));
     final texto = cantidad == 1 ? '1 me gusta' : '$cantidad me gusta';
-    final contador = Text('$cantidad', style: tema.textTheme.labelLarge);
+    // El número sube desde abajo cuando cambia.
+    final contador = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      transitionBuilder: (hijo, animacion) => SlideTransition(
+        position: Tween(
+          begin: const Offset(0, 0.4),
+          end: Offset.zero,
+        ).animate(animacion),
+        child: FadeTransition(opacity: animacion, child: hijo),
+      ),
+      child: Text(
+        '$cantidad',
+        key: ValueKey(cantidad),
+        style: tema.textTheme.labelLarge,
+      ),
+    );
 
     if ((permisos.conSesion && !permisos.vecino) || widget.cerrado) {
       return Semantics(
@@ -135,6 +188,7 @@ class _BotonMeGustaState extends ConsumerState<BotonMeGusta> {
     final VoidCallback? alTocar = _enviando
         ? null
         : () => permisos.conSesion ? _cambiar() : irAlIngreso(context);
+    final rojo = tema.colorScheme.error;
     // El botón queda fuera del árbol de TalkBack para que lea una sola cosa:
     // la acción de tocar va acá, si no TalkBack no lo puede activar.
     return Semantics(
@@ -146,12 +200,25 @@ class _BotonMeGustaState extends ConsumerState<BotonMeGusta> {
       onTap: alTocar,
       child: ExcludeSemantics(
         child: TextButton.icon(
-          onPressed: alTocar,
-          icon: Icon(
-            dado ? Icons.favorite : Icons.favorite_border,
-            color: dado
-                ? tema.colorScheme.error
-                : tema.colorScheme.onSurfaceVariant,
+          // Mientras espera al servidor no se deshabilita: se vería gris.
+          onPressed: alTocar ?? () {},
+          icon: SizedBox.square(
+            dimension: 26,
+            child: AnimatedBuilder(
+              animation: _latido,
+              builder: (context, corazon) => CustomPaint(
+                painter: _Estallido(
+                  _latido.isAnimating ? _latido.value : 0,
+                  rojo,
+                  const Color(0xFFFFDE59),
+                ),
+                child: ScaleTransition(scale: _escala, child: corazon),
+              ),
+              child: Icon(
+                dado ? Icons.favorite : Icons.favorite_border,
+                color: dado ? rojo : tema.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
           label: contador,
         ),
@@ -161,24 +228,72 @@ class _BotonMeGustaState extends ConsumerState<BotonMeGusta> {
 
   Future<void> _cambiar() async {
     final reporte = widget.reporte;
-    setState(() => _enviando = true);
+    final dar = !(_local ?? reporte.yaMeGusta);
+    // Cambia al tocarlo, sin esperar al servidor; si falla, vuelve.
+    setState(() {
+      _local = dar;
+      _enviando = true;
+    });
+    if (dar && !MediaQuery.disableAnimationsOf(context)) {
+      _latido.forward(from: 0);
+    }
     try {
       final cantidad = await ref
           .read(repositorioSocialProvider)
-          .meGusta(reporte.id, dar: !reporte.yaMeGusta);
+          .meGusta(reporte.id, dar: dar);
       if (!mounted) return;
-      _refrescar(
-        ref,
-        reporte.id,
-        yaMeGusta: !reporte.yaMeGusta,
-        cantidadMeGusta: cantidad,
-      );
+      _refrescar(ref, reporte.id, yaMeGusta: dar, cantidadMeGusta: cantidad);
     } catch (error) {
       if (mounted) mostrarError(context, error);
     } finally {
-      if (mounted) setState(() => _enviando = false);
+      if (mounted) {
+        setState(() {
+          _local = null;
+          _enviando = false;
+        });
+      }
     }
   }
+}
+
+/// El estallido del me gusta: un anillo que se abre y seis chispas (rojas y
+/// amarillas) que salen del corazón y se apagan. [progreso] va de 0 a 1; en 0
+/// no dibuja nada.
+class _Estallido extends CustomPainter {
+  const _Estallido(this.progreso, this.rojo, this.amarillo);
+
+  final double progreso;
+  final Color rojo;
+  final Color amarillo;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progreso <= 0 || progreso >= 1) return;
+    final centro = size.center(Offset.zero);
+    final radio = size.width / 2;
+    final apagado = 1 - progreso;
+    canvas.drawCircle(
+      centro,
+      radio * (0.3 + 1.6 * progreso),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2 * apagado
+        ..color = rojo.withValues(alpha: 0.9 * apagado),
+    );
+    for (var i = 0; i < 6; i++) {
+      final angulo = i * math.pi / 3 - math.pi / 2;
+      final distancia = radio * (0.6 + 1.2 * progreso);
+      canvas.drawCircle(
+        centro + Offset(math.cos(angulo), math.sin(angulo)) * distancia,
+        2.2 * apagado + 0.6,
+        Paint()
+          ..color = (i.isEven ? rojo : amarillo).withValues(alpha: apagado),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Estallido anterior) => anterior.progreso != progreso;
 }
 
 /// De qué son los comentarios: la publicación de un vecino (su foto) o el

@@ -118,6 +118,15 @@ Para mostrar la verificación con IA conviene tener pendientes variados. `npm ru
 - `vecino` es opcional: sin él se reparten entre `vecino1..3@snapit.test`, así que hace falta haber corrido `npm run semilla`.
 - El punto sale de `lat` y `lon`, si están; si no, del EXIF de la foto, como en la web y la app; si tampoco trae, uno en el centro de Neuquén (uno por cuadra, para que no se agrupen).
 - Los reportes entran como cualquier otro: pendientes, con sus controles y agrupados. Después se procesan con la IA desde `/revision`.
+- **Un hecho de días anteriores** (para mostrar que lo de un día ya pasó y se consulta eligiendo ese día en el mapa): `haceDias` (0 a 7) y `hora` (`HH:MM`, de Argentina; sin ella, las 12) ponen la fecha del reporte, y `publicado: true` lo verifica un administrador al cargarlo, sin pasar por la IA. El incidente toma la fecha de su primer reporte, vence a los días de su categoría contados desde ahí y, si ya venció, queda caducado: fuera del mapa de hoy, visible en el de ese día. Los reportes de un mismo día se agrupan entre sí antes de llevarlos a su fecha.
+
+```json
+[
+  { "foto": "incendio-1.jpg", "categoria": "Incendio", "gravedad": "GRAVE", "lat": -38.9705, "lon": -68.0802, "haceDias": 2, "hora": "18:30", "publicado": true },
+  { "foto": "incendio-2.jpg", "categoria": "Incendio", "gravedad": "GRAVE", "lat": -38.9708, "lon": -68.0797, "haceDias": 2, "hora": "18:45", "publicado": true },
+  { "foto": "choque.jpg", "categoria": "Choque", "gravedad": "MODERADA", "lat": -38.9512, "lon": -68.0588, "publicado": true }
+]
+```
 
 Un juego útil: una foto real con GPS (se publica), la misma foto del problema reenviada por WhatsApp sin GPS y con el punto del primero (se publica corroborada), una foto que no es de la calle (va a desestimados) y una con la categoría equivocada (queda para revisar).
 

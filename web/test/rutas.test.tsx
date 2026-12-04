@@ -39,7 +39,7 @@ function montarRuta(ruta: string, elemento: ReactElement) {
           <MemoryRouter initialEntries={[ruta]}>
             <Routes>
               <Route path="/ingreso" element={<p>Ingreso</p>} />
-              <Route path="/" element={<p>Inicio</p>} />
+              <Route path="/mapa" element={<p>Mapa</p>} />
               <Route path="/administracion" element={<p>Administración</p>} />
               <Route path={ruta} element={elemento} />
             </Routes>
@@ -72,7 +72,7 @@ describe('guardas de rutas', () => {
       </RutaProtegida>,
     );
 
-    expect(await screen.findByText('Inicio')).toBeInTheDocument();
+    expect(await screen.findByText('Mapa')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Bandeja' })).not.toBeInTheDocument();
   });
 
@@ -88,7 +88,7 @@ describe('guardas de rutas', () => {
     expect(await screen.findByRole('heading', { name: 'Bandeja' })).toBeInTheDocument();
   });
 
-  it('con varios roles entra cualquiera de ellos; los demás vuelven a su inicio', async () => {
+  it('con varios roles entra cualquiera de ellos; los demás vuelven al mapa', async () => {
     const bandeja = (
       <RutaProtegida roles={['OPERADOR', 'ADMINISTRADOR']}>
         <SeccionEnConstruccion titulo="Bandeja" />
@@ -101,7 +101,7 @@ describe('guardas de rutas', () => {
 
     sembrarSesion('VECINO');
     montarRuta('/bandeja', bandeja);
-    expect(await screen.findByText('Inicio')).toBeInTheDocument();
+    expect(await screen.findByText('Mapa')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Bandeja' })).not.toBeInTheDocument();
   });
 
@@ -114,7 +114,7 @@ describe('guardas de rutas', () => {
       </RutaSoloSinSesion>,
     );
 
-    expect(await screen.findByText('Inicio')).toBeInTheDocument();
+    expect(await screen.findByText('Mapa')).toBeInTheDocument();
     expect(screen.queryByText('Registro')).not.toBeInTheDocument();
   });
 
@@ -179,9 +179,9 @@ describe('adónde va quien ingresa', () => {
     ['una dirección de otro sitio', { desde: '//otro.sitio/x' }],
     ['una dirección completa', { desde: 'https://otro.sitio' }],
     ['algo que no es texto', { desde: 3 }],
-  ])('%s: va al inicio de su rol', (_caso, estado) => {
-    expect(destinoTrasIngreso(estado, vecino)).toBe('/');
-    expect(destinoTrasIngreso(estado, operador)).toBe('/bandeja');
+  ])('%s: va al mapa, la pantalla principal de todos', (_caso, estado) => {
+    expect(destinoTrasIngreso(estado, vecino)).toBe('/mapa');
+    expect(destinoTrasIngreso(estado, operador)).toBe('/mapa');
   });
 });
 

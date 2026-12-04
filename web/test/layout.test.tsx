@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -48,6 +48,7 @@ function montar(ruta: string, conSesion?: Rol) {
                 <Route path="/salud" element={<p>Contenido de salud</p>} />
                 <Route path="/mapa" element={<p>Mapa</p>} />
                 <Route path="/bandeja" element={<p>Bandeja</p>} />
+                <Route path="/ingreso" element={<p>Pantalla de ingreso</p>} />
               </Route>
             </Routes>
           </MemoryRouter>
@@ -96,28 +97,70 @@ describe('layout', () => {
     expect(screen.queryByRole('link', { name: 'Reportar' })).not.toBeInTheDocument();
   });
 
-  it('un administrador ve todo lo del operador y la administración, pero no lo del vecino', async () => {
+  it('el administrador tiene arriba lo mismo que los demás y lo suyo en la barra lateral', async () => {
     montar('/', 'ADMINISTRADOR');
 
-    expect(await screen.findByRole('link', { name: 'Administración' })).toHaveAttribute(
+    const arriba = await screen.findByRole('banner');
+    expect(within(arriba).getByRole('link', { name: 'Mapa' })).toHaveAttribute('href', '/mapa');
+    expect(within(arriba).getByRole('link', { name: 'Feed' })).toHaveAttribute('href', '/feed');
+    expect(within(arriba).getByRole('link', { name: 'Nombre: tu perfil' })).toHaveAttribute(
       'href',
-      '/administracion',
+      '/perfil',
     );
-    expect(screen.getByRole('link', { name: 'Mapa' })).toHaveAttribute('href', '/mapa');
-    expect(screen.getByRole('link', { name: 'Bandeja' })).toHaveAttribute('href', '/bandeja');
-    expect(screen.getByRole('link', { name: 'Nombre: tu perfil' })).toHaveAttribute('href', '/perfil');
-    expect(screen.getByRole('link', { name: 'Revisión' })).toHaveAttribute('href', '/revision');
-    expect(screen.getByRole('link', { name: 'Incidentes' })).toHaveAttribute('href', '/incidentes');
-    expect(screen.getByRole('link', { name: 'Indicadores' })).toHaveAttribute('href', '/indicadores');
-    expect(screen.queryByRole('link', { name: 'Reportar' })).not.toBeInTheDocument();
+    expect(within(arriba).queryByRole('link', { name: 'Bandeja' })).not.toBeInTheDocument();
+    expect(within(arriba).queryByRole('link', { name: 'Reportar' })).not.toBeInTheDocument();
+
+    const lateral = screen.getByRole('navigation', { name: 'Administrador' });
+    const enlaces = within(lateral)
+      .getAllByRole('link')
+      .map((enlace) => [enlace.textContent, enlace.getAttribute('href')]);
+    expect(enlaces).toEqual([
+      ['Bandeja', '/bandeja'],
+      ['Revisión', '/revision'],
+      ['Incidentes', '/incidentes'],
+      ['Indicadores', '/indicadores'],
+      ['Usuarios', '/administracion'],
+      ['Organismos y áreas', '/administracion/organismos'],
+      ['Categorías', '/administracion/categorias'],
+      ['Perfiles de movilidad', '/administracion/perfiles'],
+      ['Matriz de accesibilidad', '/administracion/matriz'],
+      ['Parámetros', '/administracion/parametros'],
+    ]);
   });
 
-  it('salir borra la sesión y vuelve a mostrar el acceso a las cuentas', async () => {
+  it('el administrador colapsa la barra a solo los íconos, y queda así', async () => {
+    montar('/', 'ADMINISTRADOR');
+    const lateral = await screen.findByRole('navigation', { name: 'Administrador' });
+
+    await userEvent.click(within(lateral).getByRole('button', { name: 'Ocultar el menú del administrador' }));
+
+    expect(
+      within(lateral)
+        .getAllByRole('link')
+        .map((enlace) => enlace.getAttribute('href')),
+    ).toEqual(['/bandeja', '/revision', '/incidentes', '/indicadores', '/administracion']);
+    // Cada ícono conserva su nombre para el lector de pantalla.
+    expect(within(lateral).getByRole('link', { name: 'Bandeja' })).toBeInTheDocument();
+    expect(
+      within(lateral).getByRole('button', { name: 'Mostrar el menú del administrador' }),
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(localStorage.getItem('snapit:barraAdministradorColapsada')).toBe('1');
+  });
+
+  it('el operador no tiene barra lateral', async () => {
+    montar('/', 'OPERADOR');
+
+    expect(await screen.findByRole('link', { name: 'Bandeja' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Administrador' })).not.toBeInTheDocument();
+  });
+
+  it('salir borra la sesión y lleva a la pantalla de ingreso', async () => {
     montar('/', 'VECINO');
     await userEvent.click(await screen.findByRole('button', { name: 'Salir' }));
 
     expect(localStorage.getItem('snapit:tokenAcceso')).toBeNull();
     expect(localStorage.getItem('snapit:tokenRenovacion')).toBeNull();
     expect(await screen.findByRole('link', { name: 'Ingresar' })).toBeInTheDocument();
+    expect(await screen.findByText('Pantalla de ingreso')).toBeInTheDocument();
   });
 });

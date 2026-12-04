@@ -751,6 +751,7 @@ Los puntos del mapa. Todos los filtros son opcionales y se combinan entre sí:
 | Parámetro | Ejemplo | Qué filtra |
 |---|---|---|
 | `bbox` | `-68.1,-38.97,-68.03,-38.93` | El rectángulo que se ve en pantalla: **oeste,sur,este,norte** en grados. Conviene mandarlo siempre, para no traer toda la ciudad. Un punto justo sobre el borde cuenta como adentro. |
+| `cerca` | `-38.95,-68.06,20000` | **El rango del vecino**: `lat,lon,radio` (radio en metros, hasta 100000). Solo lo que está a menos de esa distancia del punto. Se combina con `bbox` y con los demás filtros. El feed lo acepta igual. |
 | `categoriaId` | `3` | Una categoría (`GET /api/categorias`) |
 | `estado` | `REGISTRADO` | `REGISTRADO`, `VERIFICADO`, `DERIVADO`, `EN_EJECUCION` o `RESUELTO` |
 | `desde` / `hasta` | `2026-10-01` | Fecha del primer reporte. Con solo la fecha se toma el día completo en hora de Argentina; también aceptan fecha y hora ISO 8601. |

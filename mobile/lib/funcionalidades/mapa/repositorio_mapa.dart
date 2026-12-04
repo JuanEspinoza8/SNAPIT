@@ -50,6 +50,7 @@ Map<String, String> parametrosIncidentes(ConsultaIncidentes consulta) {
     if (filtros.hasta case final hasta?) 'hasta': fechaApi(hasta),
     'barrio': ?filtros.barrio,
     'dia': ?filtros.dia,
+    'cerca': ?filtros.cerca,
   };
 }
 

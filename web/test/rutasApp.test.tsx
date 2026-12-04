@@ -68,23 +68,29 @@ describe('rutas de la aplicación', () => {
     expect(await screen.findByRole('heading', { name: 'Ingresar' })).toBeInTheDocument();
   });
 
-  it('la raíz es el inicio (el feed), público como el mapa', async () => {
+  it('la raíz lleva al mapa, la pantalla principal', async () => {
     abrir('/');
 
-    expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mapa' })).toBeInTheDocument();
   });
 
-  it('un vecino que abre la administración vuelve al inicio', async () => {
+  it('el feed está en /feed, público como el mapa', async () => {
+    abrir('/feed');
+
+    expect(await screen.findByRole('heading', { name: 'Feed' })).toBeInTheDocument();
+  });
+
+  it('un vecino que abre la administración vuelve al mapa', async () => {
     abrir('/administracion', 'VECINO');
 
-    expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mapa' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Usuarios', level: 1 })).not.toBeInTheDocument();
   });
 
-  it('un operador que abre la administración vuelve a su bandeja', async () => {
+  it('un operador que abre la administración vuelve al mapa', async () => {
     abrir('/administracion', 'OPERADOR');
 
-    expect(await screen.findByRole('heading', { name: 'Bandeja' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mapa' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Usuarios', level: 1 })).not.toBeInTheDocument();
   });
 

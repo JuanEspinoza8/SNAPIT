@@ -337,6 +337,31 @@ describe('me gusta', () => {
     expect(pedidos).toEqual(['POST', 'DELETE']);
   });
 
+  it('el corazón se llena al tocarlo, sin esperar al servidor, y late', async () => {
+    ingresarComo('VECINO');
+    let responder: () => void = () => {};
+    const respuesta = new Promise<void>((resolver) => (responder = resolver));
+    servidor.use(
+      http.get(`${API}/social/feed`, () =>
+        HttpResponse.json({ reportes: [publicacion(1, { cantidadMeGusta: 2 })], siguiente: null }),
+      ),
+      http.post(`${API}/social/reportes/1/me-gusta`, async () => {
+        await respuesta;
+        return HttpResponse.json({ reporteId: 1, cantidadMeGusta: 3, yaMeGusta: true });
+      }),
+    );
+    renderRuta('/', <PaginaInicio />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Me gusta (2 me gusta)' }));
+
+    // Todavía sin respuesta del servidor.
+    const dado = screen.getByRole('button', { name: 'Quitar me gusta (3 me gusta)' });
+    expect(dado).toHaveAttribute('aria-pressed', 'true');
+    expect(dado.querySelector('.corazon-late')).not.toBeNull();
+    expect(dado.querySelectorAll('.corazon-chispa')).toHaveLength(6);
+    responder();
+  });
+
   it('si el servidor lo rechaza, lo dice y el contador queda como estaba', async () => {
     ingresarComo('VECINO');
     feedConMeGusta(errorDelServidor);

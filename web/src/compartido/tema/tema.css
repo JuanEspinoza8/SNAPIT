@@ -5,6 +5,10 @@
   --color-sobre-primario: #fafafa;
   --color-superficie: #ffffff;
   --color-superficie-alterna: #fafafa;
+  /* El encabezado y el pie: un gris apenas más oscuro que la página, para enmarcarla. Su texto secundario va más
+     oscuro que el de la página, para que dé AA sobre ese gris. */
+  --color-barra: #ededed;
+  --color-texto-secundario-barra: #595959;
   --color-borde: #e5e5e5;
   --color-texto: #0a0a0a;
   --color-texto-secundario: #737373;
@@ -112,6 +116,9 @@
   --color-sobre-primario: #171717;
   --color-superficie: #0a0a0a;
   --color-superficie-alterna: #171717;
+  /* En el oscuro, el encabezado y el pie quedan como la página. */
+  --color-barra: #0a0a0a;
+  --color-texto-secundario-barra: #a3a3a3;
   --color-borde: #262626;
   --color-texto: #fafafa;
   --color-texto-secundario: #a3a3a3;

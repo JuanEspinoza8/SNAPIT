@@ -190,9 +190,10 @@ export function PaginaReportar() {
         sugerencia,
       },
       {
-        // Vuelve al inicio con un aviso arriba: el reporte queda pendiente hasta que se revise.
+        // Vuelve al mapa (la pantalla principal) con un aviso arriba: el reporte queda pendiente hasta que se
+        // revise.
         onSuccess: () =>
-          void navegar('/', {
+          void navegar('/mapa', {
             state: conAviso({
               titulo: 'Reporte enviado',
               texto: 'Queda pendiente de aprobación antes de publicarse.',

@@ -50,6 +50,8 @@ const TEXTO_SOBRE_FONDO = [
   ['texto', 'superficie-alterna'],
   ['texto-secundario', 'superficie'],
   ['texto-secundario', 'superficie-alterna'],
+  ['texto', 'barra'],
+  ['texto-secundario-barra', 'barra'],
   ['primario', 'superficie'],
   ['primario', 'superficie-alterna'],
   ['peligro', 'superficie'],

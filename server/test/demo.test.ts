@@ -63,6 +63,64 @@ describe('reportes para la demo', () => {
     expect(punto!.lat).toBeCloseTo(EXIF_DE_PRUEBA.latitud, 5);
   });
 
+  it('un hecho de días anteriores: queda publicado, en su fecha, agrupado y ya caducado', async () => {
+    // Un incendio: dura un día.
+    const { categoria: incendio } = await crearOrganismoDePrueba();
+    await prisma.categoria.update({
+      where: { id: incendio.id },
+      data: { tipoVigenciaDefault: 'TEMPORAL', diasCaducidadDefault: 1 },
+    });
+    vecinos.push((await crearUsuario({ rol: 'ADMINISTRADOR' })).id);
+    await writeFile(path.join(carpeta, 'humo.jpg'), await fotoUnica(jpegSinExif()));
+    const lugar = { lat: -38.9705, lon: -68.0802 };
+    await manifiesto([
+      {
+        foto: 'sin-gps.jpg',
+        categoria: incendio.nombre,
+        gravedad: 'GRAVE',
+        vecino: ana,
+        ...lugar,
+        haceDias: 2,
+        hora: '18:30',
+        publicado: true,
+      },
+      {
+        foto: 'humo.jpg',
+        categoria: incendio.nombre,
+        gravedad: 'GRAVE',
+        vecino: bruno,
+        ...lugar,
+        haceDias: 2,
+        hora: '18:45',
+        publicado: true,
+      },
+    ]);
+
+    const resultados = await cargarDemo(carpeta);
+
+    // Las dos fotos son del mismo incendio.
+    expect(resultados[0]!.incidenteId).not.toBeNull();
+    expect(resultados[1]!.incidenteId).toBe(resultados[0]!.incidenteId);
+    const reportes = await prisma.reporte.findMany({
+      where: { id: { in: resultados.map((r) => r.id) } },
+      orderBy: { id: 'asc' },
+    });
+    expect(reportes.map((r) => r.estadoVerificacion)).toEqual(['VERIFICADO', 'VERIFICADO']);
+    const haceDosDias = new Date(Date.now() - 3 * 3_600_000 - 2 * 86_400_000).toISOString().slice(0, 10);
+    expect(reportes[0]!.registradoEn).toEqual(new Date(`${haceDosDias}T18:30:00-03:00`));
+
+    const incidente = await prisma.incidente.findUniqueOrThrow({
+      where: { id: resultados[0]!.incidenteId! },
+    });
+    expect(incidente.primerReporteEn).toEqual(new Date(`${haceDosDias}T18:30:00-03:00`));
+    expect(incidente.vigenteHasta!.getTime()).toBe(
+      new Date(`${haceDosDias}T18:30:00-03:00`).getTime() + 86_400_000,
+    );
+    // Ya venció: salió del mapa de hoy y queda para consultar ese día.
+    expect(incidente.caducadoEn).not.toBeNull();
+    expect(incidente.estado).toBe('VERIFICADO');
+  });
+
   it('avisa qué está mal: una categoría que no existe o un vecino que no está', async () => {
     await manifiesto([{ foto: 'sin-gps.jpg', categoria: 'No existe', gravedad: 'LEVE' }]);
     await expect(cargarDemo(carpeta)).rejects.toThrow(/no existe la categoría «No existe»/);

@@ -22,6 +22,7 @@ import 'ficha_incidente.dart';
 import 'filtros_mapa.dart';
 import 'foco_mapa.dart';
 import 'historial.dart';
+import '../rango/rango.dart';
 import 'lista_incidentes.dart';
 import 'modelos.dart';
 import 'referencias_mapa.dart';
@@ -107,7 +108,25 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
     if (mounted && vista != _vista) setState(() => _vista = vista);
   }
 
+  /// Encuadra el círculo del rango, si la persona todavía no movió el mapa.
+  void _encuadrarRango(RangoActivo rango) {
+    if (_movidoPorLaPersona) return;
+    _movidoPorLaPersona = true;
+    final (suroeste, noreste) = limitesDelRango(rango);
+    _controlador.fitCamera(
+      CameraFit.bounds(
+        bounds: LatLngBounds(suroeste, noreste),
+        padding: const EdgeInsets.all(Espacio.lg),
+      ),
+    );
+  }
+
   Future<void> _centrarEnUbicacion() async {
+    // Con rango, el mapa encuadra el rango en vez de acercarse a la cuadra.
+    if (ref.read(rangoProvider).value case final rango?) {
+      _encuadrarRango(rango);
+      return;
+    }
     final posicion = await ref.read(ubicacionProvider).actual();
     // Si mientras tanto la persona ya movió el mapa, no se lo cambiamos.
     if (!mounted || posicion == null || _movidoPorLaPersona) return;
@@ -145,8 +164,16 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
       ref.read(focoMapaProvider.notifier).limpiar();
     });
 
+    // El rango del vecino: la primera vez que se conoce, el mapa lo encuadra.
+    ref.listen(rangoProvider, (_, rango) {
+      if (rango.value case final r?) _encuadrarRango(r);
+    });
+    final rango = ref.watch(rangoProvider).value;
+
     final vista = _vista;
-    final consulta = vista == null ? null : (filtros: _filtros, vista: vista);
+    final consulta = vista == null
+        ? null
+        : (filtros: _filtros.copyWith(cerca: rango?.parametro), vista: vista);
     final incidentes = consulta == null
         ? null
         : ref.watch(incidentesProvider(consulta));
@@ -200,6 +227,7 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
                 ),
                 children: [
                   const CapaOsm(),
+                  if (rango != null) _CirculoRango(rango),
                   _ZonasRojas(_puntos ?? const []),
                   _PinesDeReportes(_puntos ?? const []),
                   _Marcadores(
@@ -395,6 +423,38 @@ class _MarcaPunto extends StatelessWidget {
       );
     }
     return punto.vigente ? marca : Opacity(opacity: 0.6, child: marca);
+  }
+}
+
+/// El rango del vecino: un círculo con el borde oscuro y un punto amarillo
+/// donde está.
+class _CirculoRango extends StatelessWidget {
+  const _CirculoRango(this.rango);
+
+  final RangoActivo rango;
+
+  @override
+  Widget build(BuildContext context) {
+    final fijos = Theme.of(context).extension<ColoresFijos>()!;
+    return CircleLayer(
+      circles: [
+        CircleMarker(
+          point: rango.centro,
+          radius: rango.radioMetros.toDouble(),
+          useRadiusInMeter: true,
+          color: Colors.transparent,
+          borderColor: fijos.marcadorTrazo,
+          borderStrokeWidth: 2,
+        ),
+        CircleMarker(
+          point: rango.centro,
+          radius: 7,
+          color: const Color(0xFFFFDE59),
+          borderColor: fijos.marcadorBorde,
+          borderStrokeWidth: 3,
+        ),
+      ],
+    );
   }
 }
 

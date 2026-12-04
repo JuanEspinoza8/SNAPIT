@@ -62,7 +62,7 @@ export function PaginaInicio() {
       <section aria-label="Publicaciones de los vecinos" className="flex flex-col gap-4">
         <EncabezadoPagina
           icono={<IconoInicio className="h-6 w-6" />}
-          titulo="Inicio"
+          titulo="Feed"
           descripcion="Lo que reportan los vecinos de Neuquén, con su foto y en qué estado está cada problema."
           acciones={<BotonReportar />}
         />

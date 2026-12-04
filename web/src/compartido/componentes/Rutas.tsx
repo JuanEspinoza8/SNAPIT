@@ -72,9 +72,11 @@ export const rutas: RouteObject[] = [
     path: '/',
     element: <Layout />,
     children: [
-      // El inicio es el feed: público como el mapa, con o sin sesión. El detalle de cada incidente y de cada
-      // foto también. Leaflet (el mapa chico) se baja recién cuando hace falta.
-      { index: true, element: <PaginaInicio /> },
+      // La pantalla principal es el mapa: entrar al sitio (o tocar el logo) lleva ahí. El feed, público como el
+      // mapa, está en /feed; el detalle de cada incidente y de cada foto también es público. Leaflet (el mapa
+      // chico) se baja recién cuando hace falta.
+      { index: true, element: <Navigate to="/mapa" replace /> },
+      { path: 'feed', element: <PaginaInicio /> },
       { path: 'incidente/:id', element: <PaginaIncidente /> },
       { path: 'reporte/:id', element: <PaginaReporte /> },
       { path: 'salud', element: <PaginaSalud /> },

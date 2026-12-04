@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { useFocoConfirmacion } from '../../compartido/componentes/useFocoConfirmacion.js';
@@ -43,8 +43,13 @@ export function BotonMeGusta({ reporte, cerrado = false }: { reporte: ReportePub
   const { conSesion, vecino } = usePermisos();
   const { irAlIngreso } = useIrAlIngreso();
   const meGusta = useMeGusta(reporte.id);
-  const dado = reporte.yaMeGusta ?? false;
-  const cantidad = reporte.cantidadMeGusta;
+  // Optimista: el corazón cambia al tocarlo, sin esperar al servidor. Si falla, vuelve a lo que era.
+  const [local, setLocal] = useState<boolean | null>(null);
+  // Cada «me gusta» nuevo dispara la animación otra vez (la clave reinicia el elemento).
+  const [latidos, setLatidos] = useState(0);
+  const servidor = reporte.yaMeGusta ?? false;
+  const dado = local ?? servidor;
+  const cantidad = reporte.cantidadMeGusta + (local === null || local === servidor ? 0 : local ? 1 : -1);
   const texto = cantidad === 1 ? '1 me gusta' : `${cantidad} me gusta`;
 
   if ((conSesion && !vecino) || cerrado) {
@@ -54,22 +59,49 @@ export function BotonMeGusta({ reporte, cerrado = false }: { reporte: ReportePub
       </span>
     );
   }
+
+  function tocar() {
+    if (!conSesion) {
+      irAlIngreso();
+      return;
+    }
+    const dar = !dado;
+    setLocal(dar);
+    if (dar) setLatidos((n) => n + 1);
+    meGusta.mutate(dar, { onSettled: () => setLocal(null) });
+  }
+
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <button
         type="button"
         aria-pressed={dado}
         aria-label={dado ? `Quitar me gusta (${texto})` : `Me gusta (${texto})`}
-        disabled={meGusta.isPending}
-        onClick={() => (conSesion ? meGusta.mutate(!dado) : irAlIngreso())}
-        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold hover:bg-superficie disabled:opacity-60 ${
+        onClick={tocar}
+        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold hover:bg-superficie ${
           dado ? 'text-peligro' : 'text-texto-secundario'
         }`}
       >
-        <span aria-hidden="true" className="text-lg leading-none">
-          {dado ? '♥' : '♡'}
+        <span aria-hidden="true" className="relative inline-flex h-6 w-6 items-center justify-center">
+          <span key={latidos} className={`text-lg leading-none ${latidos > 0 && dado ? 'corazon-late' : ''}`}>
+            {dado ? '♥' : '♡'}
+          </span>
+          {/* Un anillo y unas chispas que salen del corazón, solo al dar el me gusta. */}
+          {latidos > 0 && dado && (
+            <span key={`estallido-${latidos}`} className="corazon-estallido">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <span
+                  key={i}
+                  className="corazon-chispa"
+                  style={{ '--giro': `${i * 60}deg` } as CSSProperties}
+                />
+              ))}
+            </span>
+          )}
         </span>
-        {cantidad}
+        <span key={`n-${cantidad}`} className="corazon-numero tabular-nums">
+          {cantidad}
+        </span>
       </button>
       {meGusta.isError && (
         <span role="alert" className="text-sm text-peligro">

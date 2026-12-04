@@ -1,3 +1,4 @@
+import '../rango/rango.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../compartido/red/error_api.dart';
@@ -40,9 +41,11 @@ class FeedNotifier extends AsyncNotifier<EstadoFeed> {
     if (usuario == null) {
       return const EstadoFeed(publicaciones: [], siguiente: null);
     }
+    // El vecino con rango ve solo lo que pasa a esa distancia.
+    final rango = await ref.watch(rangoProvider.future);
     final pagina = await ref
         .read(repositorioFeedProvider)
-        .pagina(conSesion: true);
+        .pagina(conSesion: true, cerca: rango?.parametro);
     return EstadoFeed(
       publicaciones: pagina.publicaciones,
       siguiente: pagina.siguiente,
@@ -63,7 +66,11 @@ class FeedNotifier extends AsyncNotifier<EstadoFeed> {
     try {
       final pagina = await ref
           .read(repositorioFeedProvider)
-          .pagina(cursor: actual.siguiente, conSesion: true);
+          .pagina(
+            cursor: actual.siguiente,
+            conSesion: true,
+            cerca: ref.read(rangoProvider).value?.parametro,
+          );
       if (!ref.mounted) return;
       state = AsyncData(
         EstadoFeed(

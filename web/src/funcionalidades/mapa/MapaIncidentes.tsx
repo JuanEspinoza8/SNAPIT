@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useQueries } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../../config/entorno.js';
+import type { RangoActivo } from '../../compartido/rango/Rango.js';
 import { useCliente } from '../../compartido/red/clienteContexto.js';
 import type { ReportePublico } from '../feed/tipos.js';
 import { crearAgrupador, ZOOM_MAXIMO } from './agrupar.js';
@@ -33,6 +34,8 @@ interface Props {
   puntos: PuntoMapa[];
   /** Dónde arranca el mapa. Sin foco, en el centro de Neuquén. */
   foco?: EstadoNavegacionMapa['foco'] | null;
+  /** El rango del vecino: se dibuja y, la primera vez que se conoce, el mapa se centra ahí. */
+  rango?: RangoActivo | null;
   alCambiarVista: (vista: Vista) => void;
   alElegir: (id: number) => void;
   /** Varios incidentes tan juntos que acercando no se separan: se muestran en una lista. */
@@ -145,7 +148,41 @@ function ZonasRojas({ puntos }: { puntos: PuntoMapa[] }) {
     ));
 }
 
-function Marcadores({ puntos, alElegir, alElegirVarios }: Omit<Props, 'alCambiarVista' | 'foco'>) {
+/**
+ * El rango del vecino: un círculo punteado con el amarillo de la marca y un punto donde está. La primera vez que
+ * se conoce (y si no se llegó con un foco) el mapa lo encuadra.
+ */
+function Rango({ rango, conFoco }: { rango: RangoActivo; conFoco: boolean }) {
+  const mapa = useMap();
+  const encuadrado = useRef(conFoco);
+  useEffect(() => {
+    if (encuadrado.current) return;
+    encuadrado.current = true;
+    mapa.fitBounds(L.latLng(rango.lat, rango.lon).toBounds(rango.radioMetros * 2), { padding: [16, 16] });
+  }, [mapa, rango]);
+  return (
+    <>
+      <Circle
+        center={[rango.lat, rango.lon]}
+        radius={rango.radioMetros}
+        pathOptions={{
+          className: 'rango-vecino',
+          fill: false,
+          weight: 2,
+          dashArray: '6 8',
+          interactive: false,
+        }}
+      />
+      <Circle
+        center={[rango.lat, rango.lon]}
+        radius={25}
+        pathOptions={{ className: 'rango-vecino-centro', weight: 3, fillOpacity: 1, interactive: false }}
+      />
+    </>
+  );
+}
+
+function Marcadores({ puntos, alElegir, alElegirVarios }: Omit<Props, 'alCambiarVista' | 'foco' | 'rango'>) {
   const mapa = useMap();
   const [vista, setVista] = useState<Vista>(() => leerVista(mapa));
   useMapEvents({ moveend: () => setVista(leerVista(mapa)) });
@@ -202,7 +239,7 @@ function Marcadores({ puntos, alElegir, alElegirVarios }: Omit<Props, 'alCambiar
   ];
 }
 
-export function MapaIncidentes({ puntos, foco, alCambiarVista, alElegir, alElegirVarios }: Props) {
+export function MapaIncidentes({ puntos, foco, rango, alCambiarVista, alElegir, alElegirVarios }: Props) {
   return (
     <MapContainer
       center={foco ? [foco.lat, foco.lon] : CENTRO_INICIAL}
@@ -216,6 +253,7 @@ export function MapaIncidentes({ puntos, foco, alCambiarVista, alElegir, alElegi
         maxZoom={ZOOM_MAXIMO}
       />
       <SeguirVista alCambiar={alCambiarVista} />
+      {rango && <Rango rango={rango} conFoco={Boolean(foco)} />}
       <Marcadores puntos={puntos} alElegir={alElegir} alElegirVarios={alElegirVarios} />
     </MapContainer>
   );

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { iniciales } from '../../compartido/componentes/AvatarIniciales.js';
 import { NumeroAnimado } from '../../compartido/componentes/NumeroAnimado.js';
+import { useRango } from '../../compartido/rango/Rango.js';
 import { useSesion } from '../../compartido/sesion/sesionContexto.js';
 import { esVecino, type Rol } from '../../compartido/sesion/usuario.js';
 import { ListaMisReportes } from '../misReportes/ListaMisReportes.js';
@@ -78,6 +79,8 @@ export function PaginaPerfil() {
         )}
       </div>
 
+      {vecino && <MiRango />}
+
       {vecino && <SeccionMisReportes />}
 
       {editando && <EditarPerfil usuario={usuario} alCerrar={() => setEditando(false)} />}
@@ -129,5 +132,25 @@ function SeccionMisReportes() {
       </div>
       <ListaMisReportes />
     </section>
+  );
+}
+
+/** El rango del vecino: hasta qué distancia ve lo que pasa en el mapa y el feed, con el botón para cambiarlo. */
+function MiRango() {
+  const { rango, configurar } = useRango();
+  return (
+    <div className="tarjeta flex items-center justify-between gap-3 p-4 text-sm">
+      <p className="text-texto-secundario">
+        Tu rango:{' '}
+        <span className="font-semibold text-texto">
+          {rango
+            ? `${Math.round(rango.radioMetros / 1000)} km a tu alrededor`
+            : 'sin configurar (ves toda la ciudad)'}
+        </span>
+      </p>
+      <button type="button" onClick={configurar} className="font-semibold text-primario hover:underline">
+        {rango ? 'Cambiar' : 'Configurar'}
+      </button>
+    </div>
   );
 }

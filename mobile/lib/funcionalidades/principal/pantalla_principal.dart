@@ -21,6 +21,7 @@ import '../feed/pantalla_feed.dart';
 import '../mapa/mapa_incidentes.dart';
 import '../mapa/repositorio_mapa.dart';
 import '../perfil/pantalla_perfil.dart';
+import '../rango/rango.dart';
 import '../recorrido/pantalla_recorrido.dart';
 import '../reportar/pantalla_reportar.dart';
 import 'seccion.dart';
@@ -44,6 +45,9 @@ class _PantallaPrincipalState extends ConsumerState<PantallaPrincipal> {
   // Al abrir la app cerrada desde una notificación, el aviso llega dos veces:
   // como mensaje inicial y como aviso tocado. Se abre una sola.
   final _avisosYaAbiertos = <int>{};
+
+  /// Si ya se le preguntó el rango en esta apertura de la app.
+  var _rangoPreguntado = false;
 
   // Todas menos Inicio se arman recién la primera vez que se abren. El mapa y
   // Reportar piden la ubicación al aparecer: armados de entrada, el permiso
@@ -237,6 +241,18 @@ class _PantallaPrincipalState extends ConsumerState<PantallaPrincipal> {
     _abiertas.add(seccion);
     final noLeidos = esVecino ? ref.watch(avisosNoLeidosProvider) : 0;
 
+    // La primera vez que entra un vecino sin rango, se le pregunta (una vez
+    // por apertura de la app; si dice «Ahora no», la próxima vez de nuevo).
+    if (esVecino && ref.watch(pedirRangoAlIngresarProvider)) {
+      final zona = ref.watch(miRangoProvider);
+      if (!_rangoPreguntado && zona is AsyncData && zona.value == null) {
+        _rangoPreguntado = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) configurarRango(context, ref);
+        });
+      }
+    }
+
     return Scaffold(
       appBar: AppBar(
         // En el inicio va el logo; en las demás secciones, su nombre.
@@ -244,8 +260,12 @@ class _PantallaPrincipalState extends ConsumerState<PantallaPrincipal> {
             ? Semantics(
                 header: true,
                 label: 'SnapIt',
+                // En el tema claro, el logo sin recuadro; en el oscuro, el del
+                // recuadro negro.
                 child: Image.asset(
-                  'assets/logo.png',
+                  Theme.of(context).brightness == Brightness.light
+                      ? 'assets/logo-claro.png'
+                      : 'assets/logo.png',
                   height: 32,
                   excludeFromSemantics: true,
                 ),

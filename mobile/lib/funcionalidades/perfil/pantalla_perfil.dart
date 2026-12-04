@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../compartido/rutas/rutas_app.dart';
 import '../../compartido/sesion/sesion.dart';
 import '../../compartido/sesion/usuario.dart';
+import '../rango/rango.dart';
 import '../../compartido/tema/modo_tema.dart';
 import '../../compartido/tema/tema_app.dart';
 import '../mis_reportes/pantalla_mis_reportes.dart';
@@ -198,6 +199,11 @@ class _EncabezadoPerfil extends StatelessWidget {
               ],
             ],
           ),
+          // Solo el vecino tiene rango (el que reporta).
+          if (alReportar != null) ...[
+            const SizedBox(height: Espacio.sm),
+            const TuRango(),
+          ],
         ],
       ),
     );

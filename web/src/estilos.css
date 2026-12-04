@@ -259,3 +259,197 @@ body {
     animation: sacudir 450ms ease-in-out;
   }
 }
+
+/* La cortina de ingreso y salida (Cortina.tsx): dos paños negros que se juntan en el medio, cada uno con su mitad
+   del logo. Va por encima de todo, también de los controles del mapa (Leaflet llega a z-index 1000). */
+.cortina {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  pointer-events: auto;
+}
+.cortina--oculta {
+  visibility: hidden;
+  pointer-events: none;
+}
+.cortina-pano {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  overflow: hidden;
+  background-color: #000;
+  transition: transform 400ms cubic-bezier(0.77, 0, 0.18, 1);
+}
+.cortina-pano--izquierda {
+  left: 0;
+  transform: translateX(-100%);
+}
+.cortina-pano--derecha {
+  right: 0;
+  transform: translateX(100%);
+}
+.cortina--adentro .cortina-pano {
+  transform: translateX(0);
+}
+/* El logo y el saludo, centrados en el borde de adentro de cada paño: cada uno muestra su mitad. Con el ancho de
+   la pantalla, porque pegado al borde el navegador le daría ancho cero y se correría. */
+.cortina-marca {
+  position: absolute;
+  top: 50%;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  white-space: nowrap;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+.cortina-marca img {
+  max-width: none;
+}
+.cortina-pano--izquierda .cortina-marca {
+  left: 100%;
+}
+.cortina-pano--derecha .cortina-marca {
+  left: 0;
+}
+.cortina-texto {
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity 250ms ease-out;
+}
+/* El saludo aparece cuando los paños ya se juntaron. */
+.cortina--adentro .cortina-texto {
+  opacity: 1;
+  transition-delay: 300ms;
+}
+/* Menos movimiento: los paños no se deslizan, aparecen y se van con un fundido. */
+@media (prefers-reduced-motion: reduce) {
+  .cortina-pano,
+  .cortina--adentro .cortina-pano {
+    transform: none;
+    opacity: 0;
+    transition: opacity 200ms linear;
+  }
+  .cortina--adentro .cortina-pano {
+    opacity: 1;
+  }
+  .cortina--adentro .cortina-texto {
+    transition-delay: 0ms;
+  }
+}
+
+/* El logo del encabezado: uno para cada tema. El claro tiene fondo blanco; el oscuro, su recuadro negro. */
+:root[data-tema='oscuro'] .logo-solo-claro,
+:root:not([data-tema='oscuro']) .logo-solo-oscuro {
+  display: none;
+}
+
+/* El encabezado y el pie: su propio fondo y, adentro, el texto secundario que da contraste sobre él. */
+.barra {
+  background-color: var(--color-barra);
+  --color-texto-secundario: var(--color-texto-secundario-barra);
+}
+
+/* El rango del vecino en el mapa: un círculo punteado y un punto donde está, con el amarillo de la marca y el
+   borde oscuro de los marcadores para que se lea sobre el mapa claro. */
+.rango-vecino {
+  stroke: var(--color-marcador-trazo);
+}
+.rango-vecino-centro {
+  stroke: var(--color-marcador-borde);
+  fill: var(--color-acento);
+}
+
+/* El «me gusta»: el corazón se achica un instante, crece de más y se acomoda (como un latido), mientras un anillo
+   y seis chispas salen hacia afuera. El número sube desde abajo. Solo al dar el me gusta; si el sistema pide menos
+   movimiento, el corazón se llena sin animación. */
+.corazon-estallido {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .corazon-late {
+    display: inline-block;
+    animation: corazon-late 500ms cubic-bezier(0.17, 0.89, 0.32, 1.4);
+  }
+  .corazon-estallido::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--color-peligro);
+    border-radius: 9999px;
+    animation: corazon-anillo 500ms ease-out forwards;
+  }
+  .corazon-chispa {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    margin: -2px;
+    border-radius: 9999px;
+    background-color: var(--color-peligro);
+    opacity: 0;
+    animation: corazon-chispa 550ms ease-out forwards;
+  }
+  .corazon-chispa:nth-child(even) {
+    background-color: var(--color-acento);
+  }
+  .corazon-numero {
+    display: inline-block;
+    animation: corazon-numero 250ms ease-out;
+  }
+}
+@keyframes corazon-late {
+  0% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(0.75);
+  }
+  45% {
+    transform: scale(1.45);
+  }
+  70% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes corazon-anillo {
+  0% {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes corazon-chispa {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--giro)) translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--giro)) translateY(-18px) scale(0.4);
+  }
+}
+@keyframes corazon-numero {
+  0% {
+    transform: translateY(40%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}

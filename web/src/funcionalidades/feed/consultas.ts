@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type { OpcionesPeticion } from '../../compartido/red/cliente.js';
 import { useCliente } from '../../compartido/red/clienteContexto.js';
 import { aErrorApi } from '../../compartido/red/error.js';
+import { parametroCerca, useRango } from '../../compartido/rango/Rango.js';
 import { useSesion } from '../../compartido/sesion/sesionContexto.js';
 import type { FichaIncidente } from '../mapa/tipos.js';
 import type { Comentario, PaginaPublicaciones, ReportePublico } from './tipos.js';
@@ -31,12 +32,15 @@ function usePedir() {
 /** El feed de publicaciones, de a páginas: cada una arranca donde terminó la anterior (paginación por cursor). */
 export function useFeed() {
   const { pedir, quien } = usePedir();
+  // El vecino con rango ve solo lo que pasa a esa distancia.
+  const cerca = parametroCerca(useRango().rango);
   return useInfiniteQuery({
-    queryKey: ['feed', quien],
+    queryKey: ['feed', quien, cerca],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => {
       const parametros = new URLSearchParams({ limite: String(POR_PAGINA) });
       if (pageParam) parametros.set('cursor', pageParam);
+      if (cerca) parametros.set('cerca', cerca);
       return pedir<PaginaPublicaciones>(`social/feed?${parametros}`);
     },
     getNextPageParam: (ultima) => ultima.siguiente,

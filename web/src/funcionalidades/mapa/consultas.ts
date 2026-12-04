@@ -4,7 +4,7 @@ import { aErrorApi } from '../../compartido/red/error.js';
 import type { FichaIncidente, FiltrosMapa, PuntoMapa, Rectangulo } from './tipos.js';
 
 /** Arma la consulta de GET /api/incidentes. El bbox se redondea para no pedir de nuevo por un píxel. */
-export function rutaIncidentes(filtros: FiltrosMapa, vista: Rectangulo | null) {
+export function rutaIncidentes(filtros: FiltrosMapa, vista: Rectangulo | null, cerca?: string) {
   const parametros = new URLSearchParams();
   if (vista) {
     // El servidor exige longitudes entre -180 y 180 y latitudes entre -90 y 90: muy alejado, el mapa se pasa.
@@ -24,13 +24,15 @@ export function rutaIncidentes(filtros: FiltrosMapa, vista: Rectangulo | null) {
   if (filtros.desde) parametros.set('desde', filtros.desde);
   if (filtros.hasta) parametros.set('hasta', filtros.hasta);
   if (filtros.dia) parametros.set('dia', filtros.dia);
+  // El rango del vecino: solo lo que está a esa distancia de donde está.
+  if (cerca) parametros.set('cerca', cerca);
   const consulta = parametros.toString();
   return consulta ? `incidentes?${consulta}` : 'incidentes';
 }
 
-export function useIncidentes(filtros: FiltrosMapa, vista: Rectangulo | null) {
+export function useIncidentes(filtros: FiltrosMapa, vista: Rectangulo | null, cerca?: string) {
   const cliente = useCliente();
-  const ruta = rutaIncidentes(filtros, vista);
+  const ruta = rutaIncidentes(filtros, vista, cerca);
   return useQuery({
     queryKey: ['incidentes', ruta],
     queryFn: async () => {

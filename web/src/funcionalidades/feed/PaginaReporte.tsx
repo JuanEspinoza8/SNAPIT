@@ -25,8 +25,8 @@ export function PaginaReporte() {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <Link to="/" className="self-start text-sm text-texto-secundario hover:text-texto">
-        ← Volver al inicio
+      <Link to="/feed" className="self-start text-sm text-texto-secundario hover:text-texto">
+        ← Volver al feed
       </Link>
 
       {reporte.isPending && <Cargando filas={6} />}

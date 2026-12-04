@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:snapit/funcionalidades/rango/rango.dart';
 import 'package:snapit/app.dart';
 import 'package:snapit/compartido/foto/ubicacion_foto.dart';
 import 'package:snapit/compartido/red/cliente_api.dart';
@@ -107,12 +108,19 @@ ProviderContainer contenedorDePrueba(
   ServicioPushFalso? servicioPush,
   LatLng? ubicacionFoto,
   Future<LatLng?> Function(String ruta)? lectorUbicacionFoto,
+  bool conRango = false,
 }) {
   final push = servicioPush ?? ServicioPushFalso();
   final contenedor = ProviderContainer(
     retry: (_, _) => null,
     overrides: [
       ubicacionProvider.overrideWithValue(ubicacion ?? UbicacionFalsa()),
+      // El rango (y su diálogo) se prueba aparte: en las demás pruebas no
+      // pide zonas ni aparece encima de todo.
+      if (!conRango) ...[
+        pedirRangoAlIngresarProvider.overrideWithValue(false),
+        miRangoProvider.overrideWith((ref) async => null),
+      ],
       servicioPushProvider.overrideWith((ref) {
         ref.onDispose(push.cerrar);
         return push;
@@ -139,6 +147,7 @@ Future<ProviderContainer> abrirApp(
   ServicioPushFalso? servicioPush,
   LatLng? ubicacionFoto,
   Future<LatLng?> Function(String ruta)? lectorUbicacionFoto,
+  bool conRango = false,
 }) async {
   final contenedor = contenedorDePrueba(
     servidor,
@@ -147,6 +156,7 @@ Future<ProviderContainer> abrirApp(
     servicioPush: servicioPush,
     ubicacionFoto: ubicacionFoto,
     lectorUbicacionFoto: lectorUbicacionFoto,
+    conRango: conRango,
   );
   await tester.pumpWidget(
     UncontrolledProviderScope(container: contenedor, child: const AppSnapIt()),

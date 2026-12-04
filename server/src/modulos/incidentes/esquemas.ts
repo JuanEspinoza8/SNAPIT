@@ -33,6 +33,38 @@ const coordenadas = z
       ),
   );
 
+/** El rango del vecino, hasta 100 km: más que eso ya es toda la provincia. */
+export const RADIO_MAXIMO_METROS = 100_000;
+
+const FORMATO_CERCA = 'Tiene que ser lat,lon,radio en metros, por ejemplo -38.95,-68.06,20000';
+
+// El rango del vecino: lo que está a menos de `radio` metros de un punto. Un solo campo, como bbox.
+const cerca = z
+  .string()
+  .refine(
+    (texto) => {
+      const partes = texto.split(',');
+      return (
+        partes.length === 3 && partes.every((parte) => parte.trim() !== '' && Number.isFinite(Number(parte)))
+      );
+    },
+    { error: FORMATO_CERCA },
+  )
+  .transform((texto) => {
+    const [lat, lon, radio] = texto.split(',').map(Number) as [number, number, number];
+    return { lat, lon, radio };
+  })
+  .pipe(
+    z
+      .custom<{ lat: number; lon: number; radio: number }>()
+      .refine(({ lat, lon }) => lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180, {
+        error: 'Fuera de rango: lat entre -90 y 90, lon entre -180 y 180',
+      })
+      .refine(({ radio }) => radio > 0 && radio <= RADIO_MAXIMO_METROS, {
+        error: `El radio tiene que ser mayor que 0 y de hasta ${RADIO_MAXIMO_METROS} metros`,
+      }),
+  );
+
 export const esquemaFiltros = z
   .object({
     categoriaId: z.coerce
@@ -49,6 +81,8 @@ export const esquemaFiltros = z
       .optional(),
     // El rectángulo que se ve en el mapa: así el cliente pide solo lo que entra en pantalla.
     bbox: coordenadas.optional(),
+    // El rango del vecino: solo lo que está a menos de ese radio (se combina con bbox y con los demás).
+    cerca: cerca.optional(),
     // El nombre tal como lo devuelve GET /api/barrios.
     barrio: z
       .string({ error: 'Tiene que ser un texto' })

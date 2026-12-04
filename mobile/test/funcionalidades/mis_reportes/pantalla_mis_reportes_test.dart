@@ -113,6 +113,11 @@ void main() {
     WidgetTester tester,
     ServidorMisReportes servidor,
   ) async {
+    // Un poco más alto que la pantalla de prueba: arriba de la grilla está el
+    // encabezado del perfil, con el rango.
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await abrirApp(tester, servidor.servidor);
     await tester.tap(
       find.descendant(

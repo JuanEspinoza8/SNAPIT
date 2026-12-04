@@ -779,3 +779,28 @@ describe('GET /api/incidentes?dia=', () => {
     expect((await listar({ dia: diaArgentina(7) })).status).toBe(200);
   });
 });
+
+describe('GET /api/incidentes?cerca=', () => {
+  it('trae solo lo que está dentro del rango del vecino', async () => {
+    const zona = zonaNueva();
+    const { id: categoriaId } = await crearCategoria();
+    // Un grado de latitud son unos 111 km: 0,1° ≈ 11 km y 0,3° ≈ 33 km.
+    const adentro = await crearIncidente({ categoriaId, punto: zona.punto(0, 0.1) });
+    await crearIncidente({ categoriaId, punto: zona.punto(0, 0.3) });
+    const centro = zona.punto();
+
+    const res = await listar({ bbox: zona.bbox, cerca: `${centro.lat},${centro.lon},20000` });
+
+    expect(res.status).toBe(200);
+    expect(ids(res)).toEqual([adentro]);
+  });
+
+  it.each(['-38.9,-68', '-38.9,-68,0', '-38.9,-68,100001', '-91,-68,1000', 'a,b,c'])(
+    '«%s» no es un rango válido',
+    async (cerca) => {
+      const res = await listar({ cerca });
+      expect(res.status).toBe(400);
+      expect(res.body.error.codigo).toBe('DATOS_INVALIDOS');
+    },
+  );
+});

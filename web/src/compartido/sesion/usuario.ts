@@ -23,11 +23,12 @@ export function esAdministrador(usuario: Usuario): boolean {
   return usuario.rol === 'ADMINISTRADOR';
 }
 
-/** La primera sección a la que entra cada rol (issue #9). El vecino, al inicio (el feed), como en la app. */
-export function inicioSegunRol(usuario: Usuario): string {
-  if (esOperador(usuario)) return '/bandeja';
-  if (esAdministrador(usuario)) return '/administracion';
-  return '/';
+/**
+ * La primera sección a la que entra cada rol: el mapa, la pantalla principal, para todos. Desde ahí el operador
+ * va a su bandeja y el administrador a su sección, por el menú.
+ */
+export function inicioSegunRol(_usuario: Usuario): string {
+  return '/mapa';
 }
 
 /** Lo que RutaProtegida deja en la navegación al mandar al ingreso: la página que se quiso abrir. */

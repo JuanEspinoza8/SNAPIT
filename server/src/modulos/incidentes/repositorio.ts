@@ -143,6 +143,13 @@ export function condicionesDe(filtros: Filtros) {
   if (filtros.desde) condiciones.push(Prisma.sql`i.primer_reporte_en >= ${filtros.desde}`);
   if (filtros.hasta) condiciones.push(Prisma.sql`i.primer_reporte_en <= ${filtros.hasta}`);
   if (filtros.barrio) condiciones.push(Prisma.sql`${BARRIO} = ${filtros.barrio}`);
+  if (filtros.cerca) {
+    const { lat, lon, radio } = filtros.cerca;
+    // ST_DWithin sobre geography mide en metros y usa el índice GIST.
+    condiciones.push(
+      Prisma.sql`ST_DWithin(i.ubicacion, ST_SetSRID(ST_MakePoint(${lon}, ${lat}), 4326)::geography, ${radio})`,
+    );
+  }
   if (filtros.bbox) {
     const { oeste, sur, este, norte } = filtros.bbox;
     const rectangulo = Prisma.sql`ST_MakeEnvelope(${oeste}, ${sur}, ${este}, ${norte}, 4326)`;

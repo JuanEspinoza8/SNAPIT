@@ -205,3 +205,14 @@ export function IconoPublicado(props: Props) {
     </Icono>
   );
 }
+
+/** Un panel lateral con una flecha: abrir o cerrar la barra lateral. */
+export function IconoPanel({ abierto, ...props }: Props & { abierto: boolean }) {
+  return (
+    <Icono {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+      <path d={abierto ? 'm16 10-2 2 2 2' : 'm14 10 2 2-2 2'} />
+    </Icono>
+  );
+}

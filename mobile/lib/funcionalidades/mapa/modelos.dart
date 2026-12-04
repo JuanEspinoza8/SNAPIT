@@ -213,6 +213,7 @@ class FiltrosMapa {
     this.hasta,
     this.barrio,
     this.dia,
+    this.cerca,
   });
 
   final int? categoriaId;
@@ -225,6 +226,10 @@ class FiltrosMapa {
   /// aunque ya haya pasado. Null es el mapa de ahora. No cuenta como filtro:
   /// se elige arriba del mapa, en «Cuándo».
   final String? dia;
+
+  /// El rango del vecino (`lat,lon,radio`): lo pone el mapa, no el vecino en
+  /// los filtros, así que tampoco cuenta como filtro.
+  final String? cerca;
 
   int get cantidadActivos => [
         categoriaId,
@@ -241,6 +246,7 @@ class FiltrosMapa {
     Object? hasta = _sinCambio,
     Object? barrio = _sinCambio,
     Object? dia = _sinCambio,
+    Object? cerca = _sinCambio,
   }) =>
       FiltrosMapa(
         categoriaId: identical(categoriaId, _sinCambio)
@@ -256,6 +262,7 @@ class FiltrosMapa {
         barrio:
             identical(barrio, _sinCambio) ? this.barrio : barrio as String?,
         dia: identical(dia, _sinCambio) ? this.dia : dia as String?,
+        cerca: identical(cerca, _sinCambio) ? this.cerca : cerca as String?,
       );
 
   @override
@@ -266,11 +273,12 @@ class FiltrosMapa {
       other.desde == desde &&
       other.hasta == hasta &&
       other.barrio == barrio &&
-      other.dia == dia;
+      other.dia == dia &&
+      other.cerca == cerca;
 
   @override
   int get hashCode =>
-      Object.hash(categoriaId, estado, desde, hasta, barrio, dia);
+      Object.hash(categoriaId, estado, desde, hasta, barrio, dia, cerca);
 }
 
 /// El rectángulo visible del mapa, en grados.
