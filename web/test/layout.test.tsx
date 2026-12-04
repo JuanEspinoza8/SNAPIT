@@ -101,7 +101,8 @@ describe('layout', () => {
     montar('/', 'ADMINISTRADOR');
 
     const arriba = await screen.findByRole('banner');
-    expect(within(arriba).getByRole('link', { name: 'Mapa' })).toHaveAttribute('href', '/mapa');
+    // El header aparece enseguida; sus enlaces, cuando llega la sesión.
+    expect(await within(arriba).findByRole('link', { name: 'Mapa' })).toHaveAttribute('href', '/mapa');
     expect(within(arriba).getByRole('link', { name: 'Feed' })).toHaveAttribute('href', '/feed');
     expect(within(arriba).getByRole('link', { name: 'Nombre: tu perfil' })).toHaveAttribute(
       'href',
