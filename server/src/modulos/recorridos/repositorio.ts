@@ -120,6 +120,8 @@ export function tramosDelPerfil(perfilId: number) {
 export interface Camino {
   distanciaMetros: number;
   geometria: { type: 'LineString'; coordinates: [number, number][] };
+  /** Los tramos por los que pasa, para saber qué incidentes esquivó. */
+  tramoIds: string[];
 }
 
 /**
@@ -149,10 +151,10 @@ export function caminoMasBarato(
 
     // Cada fila del resultado dice desde qué nodo se entra al tramo: si es su destino, se recorre al revés.
     const [camino] = await tx.$queryRaw<
-      [{ tramos: number; distancia: number | null; geometria: string | null }]
+      [{ tramos: number; distancia: number | null; geometria: string | null; tramoIds: string[] | null }]
     >`
       WITH pasos AS (
-        SELECT p.seq, t.longitud_metros,
+        SELECT p.seq, t.id, t.longitud_metros,
                CASE WHEN p.node = t.nodo_origen_id THEN t.geometria::geometry
                     ELSE ST_Reverse(t.geometria::geometry) END AS traza
         FROM pgr_dijkstra(
@@ -161,10 +163,43 @@ export function caminoMasBarato(
         JOIN tramo_peatonal t ON t.id = p.edge
       )
       SELECT count(*)::int AS tramos, sum(longitud_metros)::float8 AS distancia,
-             ST_AsGeoJSON(ST_MakeLine(traza ORDER BY seq), 6) AS geometria
+             ST_AsGeoJSON(ST_MakeLine(traza ORDER BY seq), 6) AS geometria,
+             array_agg(id::text) AS "tramoIds"
       FROM pasos`;
 
     if (camino.tramos === 0) return null;
-    return { distanciaMetros: camino.distancia!, geometria: JSON.parse(camino.geometria!) };
+    return {
+      distanciaMetros: camino.distancia!,
+      geometria: JSON.parse(camino.geometria!),
+      tramoIds: camino.tramoIds ?? [],
+    };
   });
+}
+
+/**
+ * Los incidentes vigentes que obstruyen alguno de esos tramos y le afectan al perfil (intransitables o que le
+ * encarecen el paso): los que el recorrido esquivó, cuando son los del camino que habría hecho sin incidentes.
+ */
+export function incidentesEnTramos(tramoIds: string[], perfilId: number) {
+  if (tramoIds.length === 0) return Promise.resolve([]);
+  return prisma.$queryRaw<
+    {
+      id: number;
+      categoria: string;
+      direccion: string | null;
+      lat: number;
+      lon: number;
+      intransitable: boolean;
+    }[]
+  >`
+    SELECT DISTINCT i.id, c.nombre AS categoria, i.direccion,
+           ST_Y(i.ubicacion::geometry) AS lat, ST_X(i.ubicacion::geometry) AS lon, cp.intransitable
+    FROM incidente_tramo it
+    JOIN incidente i ON i.id = it.incidente_id
+    JOIN categoria c ON c.id = i.categoria_id
+    JOIN categoria_perfil cp ON cp.categoria_id = i.categoria_id AND cp.perfil_movilidad_id = ${perfilId}
+    WHERE it.tramo_peatonal_id = ANY(${tramoIds}::bigint[])
+      AND (cp.intransitable OR cp.factor_penalizacion > 1)
+      AND ${INCIDENTE_VIGENTE}
+    ORDER BY i.id`;
 }

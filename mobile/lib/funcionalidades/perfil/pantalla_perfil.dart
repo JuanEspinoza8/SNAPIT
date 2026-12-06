@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../compartido/rutas/rutas_app.dart';
 import '../../compartido/sesion/sesion.dart';
 import '../../compartido/sesion/usuario.dart';
+import '../rango/rango.dart';
 import '../../compartido/tema/modo_tema.dart';
 import '../../compartido/tema/tema_app.dart';
 import '../mis_reportes/pantalla_mis_reportes.dart';
@@ -41,14 +42,18 @@ String iniciales(String nombre) {
   return (primera + ultima).toUpperCase();
 }
 
-/// «Mi perfil», una sección de la barra de abajo: arriba los datos con
-/// «Editar perfil», desde cuándo es miembro y cuántos reportes hizo; abajo, si
-/// es vecino, sus reportes. Los ajustes de la cuenta (tema, avisos, movilidad
+/// El amarillo del sol del logo: el aro de la foto del perfil.
+const _amarilloMarca = Color(0xFFFFDE59);
+
+/// «Mi perfil», una sección de la barra de abajo, como un perfil de Instagram:
+/// la foto con la cantidad de reportes al lado, el nombre y los datos debajo,
+/// «Editar perfil» y «Reportar», y los reportes en una grilla de fotos que se
+/// desplaza junto con todo. Los ajustes de la cuenta (tema, avisos, movilidad
 /// y salir) los abre la rueda de la barra de arriba ([mostrarAjustesCuenta]).
 class ContenidoPerfil extends ConsumerWidget {
   const ContenidoPerfil({super.key, required this.alReportar});
 
-  /// Lleva a la sección «Reportar», desde la lista vacía.
+  /// Lleva a la sección «Reportar».
   final VoidCallback alReportar;
 
   @override
@@ -57,115 +62,155 @@ class ContenidoPerfil extends ConsumerWidget {
     // Sin sesión el router ya está llevando al ingreso.
     if (usuario == null) return const SizedBox.shrink();
     final esVecino = usuario.rol == Rol.vecino;
-    final tema = Theme.of(context);
+    final encabezado = _EncabezadoPerfil(
+      usuario: usuario,
+      alReportar: esVecino ? alReportar : null,
+    );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    if (esVecino) {
+      return PantallaMisReportes(
+        alReportar: alReportar,
+        encabezado: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [encabezado, const _PestanaReportes()],
+        ),
+      );
+    }
+    final tema = Theme.of(context);
+    return ListView(
       children: [
+        encabezado,
         Padding(
           padding: const EdgeInsets.all(Espacio.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 36,
-                    backgroundColor: tema.colorScheme.primary,
-                    foregroundColor: tema.colorScheme.onPrimary,
-                    child: Text(
-                      iniciales(usuario.nombre),
-                      style: tema.textTheme.titleLarge?.copyWith(
-                        color: tema.colorScheme.onPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: Espacio.lg),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          usuario.nombre,
-                          style: tema.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          usuario.email,
-                          style: tema.textTheme.bodyMedium?.copyWith(
-                            color: tema.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: Espacio.xs),
-                        Text(
-                          usuario.rol.etiqueta,
-                          style: tema.textTheme.labelMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Espacio.lg),
-              OutlinedButton(
-                onPressed: () => context.push(Rutas.editarPerfil),
-                child: const Text('EDITAR PERFIL'),
-              ),
-              const SizedBox(height: Espacio.md),
-              if (usuario.creadoEn case final alta?)
-                _Dato(
-                  icono: Icons.calendar_month_outlined,
-                  texto: 'Miembro desde ${mesYAnio(alta)}',
-                ),
-              if (esVecino) const _CantidadReportes(),
-            ],
-          ),
-        ),
-        if (esVecino) ...[
-          _PestanaReportes(),
-          Expanded(child: PantallaMisReportes(alReportar: alReportar)),
-        ] else
-          Padding(
-            padding: const EdgeInsets.all(Espacio.lg),
-            child: Text(
-              'Los reportes los hacen los vecinos: desde tu rol '
-              'gestionás los de tu organismo.',
-              style: tema.textTheme.bodyMedium?.copyWith(
-                color: tema.colorScheme.onSurfaceVariant,
-              ),
+          child: Text(
+            'Los reportes los hacen los vecinos: desde tu rol '
+            'gestionás los de tu organismo.',
+            style: tema.textTheme.bodyMedium?.copyWith(
+              color: tema.colorScheme.onSurfaceVariant,
             ),
           ),
+        ),
       ],
     );
   }
 }
 
-class _Dato extends StatelessWidget {
-  const _Dato({required this.icono, required this.texto});
+class _EncabezadoPerfil extends StatelessWidget {
+  const _EncabezadoPerfil({required this.usuario, required this.alReportar});
 
-  final IconData icono;
-  final String texto;
+  final Usuario usuario;
+
+  /// Null para quien no reporta (operador y administrador).
+  final VoidCallback? alReportar;
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    final secundario = tema.textTheme.bodyMedium?.copyWith(
+      color: tema.colorScheme.onSurfaceVariant,
+    );
+    final estiloBoton = FilledButton.styleFrom(
+      backgroundColor: tema.colorScheme.surfaceContainerHighest,
+      foregroundColor: tema.colorScheme.onSurface,
+      visualDensity: VisualDensity.compact,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    );
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: Espacio.xs),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(
+        Espacio.lg,
+        Espacio.lg,
+        Espacio.lg,
+        Espacio.md,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icono, size: 18, color: tema.colorScheme.onSurfaceVariant),
-          const SizedBox(width: Espacio.sm),
-          // En una pantalla angosta, o con letra grande, baja de renglón.
-          Flexible(child: Text(texto, style: tema.textTheme.bodyMedium)),
+          Row(
+            children: [
+              // La foto: las iniciales, con el aro amarillo de la marca.
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _amarilloMarca,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: tema.colorScheme.surface,
+                  ),
+                  child: CircleAvatar(
+                    radius: 40,
+                    backgroundColor: tema.colorScheme.primary,
+                    child: Text(
+                      iniciales(usuario.nombre),
+                      style: tema.textTheme.headlineSmall?.copyWith(
+                        color: tema.colorScheme.onPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: Espacio.xl),
+              // Como los números de un perfil: el número arriba y qué cuenta.
+              Expanded(
+                child: alReportar == null
+                    ? Text(
+                        usuario.rol.etiqueta,
+                        style: tema.textTheme.titleMedium,
+                      )
+                    : const _CantidadReportes(),
+              ),
+            ],
+          ),
+          const SizedBox(height: Espacio.md),
+          Text(
+            usuario.nombre,
+            style: tema.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          Text(usuario.rol.etiqueta, style: tema.textTheme.labelLarge),
+          Text(usuario.email, style: secundario),
+          if (usuario.creadoEn case final alta?)
+            Text('Miembro desde ${mesYAnio(alta)}', style: secundario),
+          const SizedBox(height: Espacio.md),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  style: estiloBoton,
+                  onPressed: () => context.push(Rutas.editarPerfil),
+                  child: const Text('Editar perfil'),
+                ),
+              ),
+              if (alReportar case final reportar?) ...[
+                const SizedBox(width: Espacio.sm),
+                Expanded(
+                  child: FilledButton(
+                    style: estiloBoton,
+                    onPressed: reportar,
+                    child: const Text('Reportar'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          // Solo el vecino tiene rango (el que reporta).
+          if (alReportar != null) ...[
+            const SizedBox(height: Espacio.sm),
+            const TuRango(),
+          ],
         ],
       ),
     );
   }
 }
 
-/// «3 Reportes», de la misma consulta que la lista: no hace otro pedido.
+/// «12 reportes», de la misma consulta que la grilla: no hace otro pedido.
 class _CantidadReportes extends ConsumerWidget {
   const _CantidadReportes();
 
@@ -174,42 +219,51 @@ class _CantidadReportes extends ConsumerWidget {
     final cantidad = ref.watch(misReportesProvider).value?.length;
     if (cantidad == null) return const SizedBox.shrink();
     final tema = Theme.of(context);
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '$cantidad ',
-            style: const TextStyle(fontWeight: FontWeight.w700),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$cantidad',
+          style: tema.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
           ),
-          TextSpan(text: cantidad == 1 ? 'Reporte' : 'Reportes'),
-        ],
-      ),
-      style: tema.textTheme.bodyMedium,
+        ),
+        Text(
+          cantidad == 1 ? 'reporte' : 'reportes',
+          style: tema.textTheme.bodyMedium,
+        ),
+      ],
     );
   }
 }
 
-/// La pestaña «Reportes», subrayada, como separador de la lista.
+/// La pestaña de la grilla, como en Instagram: el ícono con una raya debajo.
 class _PestanaReportes extends StatelessWidget {
+  const _PestanaReportes();
+
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: tema.dividerColor),
-          bottom: BorderSide(color: tema.colorScheme.primary, width: 2),
-        ),
+        border: Border(top: BorderSide(color: tema.dividerColor)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: Espacio.md),
-        child: Semantics(
-          header: true,
-          child: Text(
-            'Reportes',
-            textAlign: TextAlign.center,
-            style: tema.textTheme.titleSmall?.copyWith(
-              color: tema.colorScheme.primary,
+      child: Center(
+        child: Container(
+          width: 96,
+          padding: const EdgeInsets.symmetric(vertical: Espacio.md),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: tema.colorScheme.onSurface, width: 1.5),
+            ),
+          ),
+          child: Semantics(
+            header: true,
+            label: 'Mis reportes',
+            child: Icon(
+              Icons.grid_on,
+              color: tema.colorScheme.onSurface,
+              semanticLabel: 'Mis reportes',
             ),
           ),
         ),

@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { EncabezadoPagina } from '../../compartido/componentes/EncabezadoPagina.js';
+import { IconoRevision } from '../../compartido/componentes/Iconos.js';
 import { Modal } from '../../compartido/componentes/Modal.js';
 import { aErrorApi } from '../../compartido/red/error.js';
 import { FichaIncidente } from '../mapa/FichaIncidente.js';
@@ -54,7 +56,11 @@ export function PaginaRevision() {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold text-texto">Revisión de reportes</h1>
+        <EncabezadoPagina
+          icono={<IconoRevision className="h-6 w-6" />}
+          titulo="Revisión de reportes"
+          descripcion="La IA mira cada foto y publica sola lo que está claro; acá decidís lo que dejó para revisar."
+        />
         <nav aria-label="Secciones de la revisión" className="flex gap-4 border-b border-borde">
           <Pestania activa={seccion === 'pendientes'} alElegir={() => irA('pendientes')}>
             Pendientes <Cantidad valor={pendientes.data?.length} />

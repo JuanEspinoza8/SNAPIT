@@ -35,5 +35,7 @@ flutter:
   # El logo del encabezado: el mismo que usa la web (web/src/assets/logo.png).
   assets:
     - assets/logo.png
+    # En el tema claro, el logo sin recuadro (web/src/assets/logo-claro.png).
+    - assets/logo-claro.png
     # La foto de perfil de SnapIt en los comentarios: la misma que la web.
     - assets/avatar-snapit.png

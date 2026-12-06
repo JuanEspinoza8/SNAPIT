@@ -5,12 +5,25 @@
   --color-sobre-primario: #fafafa;
   --color-superficie: #ffffff;
   --color-superficie-alterna: #fafafa;
+  /* El encabezado y el pie: un gris apenas más oscuro que la página, para enmarcarla. Su texto secundario va más
+     oscuro que el de la página, para que dé AA sobre ese gris. */
+  --color-barra: #ededed;
+  --color-texto-secundario-barra: #595959;
   --color-borde: #e5e5e5;
   --color-texto: #0a0a0a;
   --color-texto-secundario: #737373;
   --color-peligro: #b42318;
   /* Texto sobre peligro (el botón que confirma una eliminación). Cambia con el tema, como el peligro. */
   --color-sobre-peligro: #ffffff;
+
+  /* El acento de la marca: el amarillo del sol del logo. Con medida: el botón principal (Reportar), la sección
+     activa del menú, el ícono de cada pantalla y lo que hace la IA. Nunca como color de texto sobre fondo claro
+     (no da contraste): va de fondo, con texto oscuro encima, o como línea. Igual en los dos temas. */
+  --color-acento: #ffde59;
+  --color-sobre-acento: #1a1405;
+  /* Un fondo suave del acento, para chips y para el ícono de cada pantalla. */
+  --color-acento-suave: #fff4c2;
+  --color-sobre-acento-suave: #5c4a00;
 
   /* Las listas y tablas de los paneles (.tabla y .lista-filas en estilos.css): el encabezado oscuro y las filas
      alternando un tono más claro y uno más oscuro, para seguir cada renglón. Sobre las filas el texto secundario
@@ -57,6 +70,8 @@
   --color-sobre-velo: #ffffff;
   /* Los marcadores van sobre el mapa, que es claro en los dos temas. */
   --color-marcador-borde: #ffffff;
+  /* La zona roja: un lugar con muchos reportes de lo mismo (un incendio, un choque). */
+  --color-marcador-zona: #dc2626;
   --color-marcador-trazo: #1a202c;
 
   --font-sans: 'Inter Variable', system-ui, sans-serif;
@@ -101,6 +116,9 @@
   --color-sobre-primario: #171717;
   --color-superficie: #0a0a0a;
   --color-superficie-alterna: #171717;
+  /* En el oscuro, el encabezado y el pie quedan como la página. */
+  --color-barra: #0a0a0a;
+  --color-texto-secundario-barra: #a3a3a3;
   --color-borde: #262626;
   --color-texto: #fafafa;
   --color-texto-secundario: #a3a3a3;
@@ -108,6 +126,9 @@
   --color-sobre-peligro: #0a0a0a;
   --color-serie-1: #3987e5;
   --color-serie-2: #d95926;
+  /* En el oscuro, el fondo suave del acento es un amarillo apagado y lo de encima, el amarillo pleno. */
+  --color-acento-suave: #3a3213;
+  --color-sobre-acento-suave: #ffde59;
   --color-lista-encabezado: #3a3a3a;
   --color-sobre-lista-encabezado: #fafafa;
   --color-fila: #121212;

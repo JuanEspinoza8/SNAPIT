@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { Cargando } from '../../compartido/componentes/Cargando.js';
+import { Modal } from '../../compartido/componentes/Modal.js';
 import { aErrorApi } from '../../compartido/red/error.js';
 import { FichaIncidente } from '../mapa/FichaIncidente.js';
 import { FilaReporte } from './FilaReporte.js';
 import { useMisReportes } from './useMisReportes.js';
 
 /**
- * Los reportes del vecino de la sesión, del más nuevo al más viejo. Uno publicado lleva a su publicación; uno que
- * todavía no, abre al lado la ficha de su problema. Están en su perfil (PaginaPerfil).
+ * Los reportes del vecino de la sesión, del más nuevo al más viejo, en una grilla de fotos. Uno publicado lleva a su
+ * publicación; uno que todavía no, abre la ficha de su problema en una ventana. Están en su perfil (PaginaPerfil).
  */
 export function ListaMisReportes() {
   const { data, isPending, isError, error, refetch, isFetching } = useMisReportes();
@@ -26,14 +27,19 @@ export function ListaMisReportes() {
       {data && data.length === 0 && <SinReportes />}
 
       {data && data.length > 0 && (
-        <div className={`grid items-start gap-4 ${seleccion !== null ? 'lg:grid-cols-[1fr_20rem]' : ''}`}>
-          <ul className="flex flex-col gap-3">
-            {data.map((reporte) => (
-              <FilaReporte key={reporte.id} reporte={reporte} alAbrirFicha={setSeleccion} />
-            ))}
-          </ul>
-          {seleccion !== null && <FichaIncidente id={seleccion} alCerrar={() => setSeleccion(null)} />}
-        </div>
+        // Tres fotos por fila, cuadradas y casi pegadas, como un perfil de Instagram.
+        <ul aria-label="Mis reportes" className="grid grid-cols-3 gap-1">
+          {data.map((reporte) => (
+            <FilaReporte key={reporte.id} reporte={reporte} alAbrirFicha={setSeleccion} />
+          ))}
+        </ul>
+      )}
+
+      {/* La ficha del problema de un reporte que todavía no se publicó, en una ventana. */}
+      {seleccion !== null && (
+        <Modal ancho="max-w-md" alCerrar={() => setSeleccion(null)}>
+          <FichaIncidente id={seleccion} alCerrar={() => setSeleccion(null)} />
+        </Modal>
       )}
     </>
   );

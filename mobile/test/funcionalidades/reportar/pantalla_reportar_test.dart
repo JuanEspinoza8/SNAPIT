@@ -867,7 +867,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Todavía no hiciste reportes'), findsOneWidget);
-    await tester.tap(find.text('Reportar'));
+    // La pestaña de la barra (el perfil también tiene un botón «Reportar»).
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Reportar'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await completar(tester);

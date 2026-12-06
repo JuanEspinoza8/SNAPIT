@@ -1,20 +1,28 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../compartido/errores/mensaje_error.dart';
 import '../../compartido/mapa/capa_osm.dart';
 import '../../compartido/red/error_api.dart';
+import '../../compartido/rutas/rutas_app.dart';
 import '../../compartido/tema/tema_app.dart';
+import '../../config/entorno.dart';
+import '../feed/social.dart';
 import 'agrupar.dart';
 import 'barra_consulta.dart';
 import 'estados.dart';
+import 'iconos_categoria.dart';
 import 'ficha_incidente.dart';
 import 'filtros_mapa.dart';
 import 'foco_mapa.dart';
+import 'historial.dart';
+import '../rango/rango.dart';
 import 'lista_incidentes.dart';
 import 'modelos.dart';
 import 'referencias_mapa.dart';
@@ -26,6 +34,21 @@ const centroInicial = LatLng(-38.9516, -68.0591);
 const _zoomInicial = 14.0;
 const _zoomUbicacion = 16.0;
 const _zoomFoco = 17.0;
+
+/// Desde cuántos reportes un incidente es zona roja: muchos vecinos vieron lo
+/// mismo (un incendio, un choque).
+const reportesZonaRoja = 3;
+
+/// Desde este zoom (la cuadra) cada reporte se ve en su lugar, con su foto.
+const zoomPines = 16.0;
+
+// Para no pedir los reportes de media ciudad: a lo sumo los de estos
+// incidentes a la vista.
+const _maximoConPines = 8;
+
+/// El rojo de la zona roja. El mapa es claro en los dos temas: no sigue al
+/// tema, como los marcadores.
+const colorZonaRoja = Color(0xFFDC2626);
 
 /// Mapa público de incidentes (F03), con filtros y ficha. Se ve con o sin
 /// sesión: lo usan la pantalla del visitante y la principal.
@@ -85,7 +108,25 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
     if (mounted && vista != _vista) setState(() => _vista = vista);
   }
 
+  /// Encuadra el círculo del rango, si la persona todavía no movió el mapa.
+  void _encuadrarRango(RangoActivo rango) {
+    if (_movidoPorLaPersona) return;
+    _movidoPorLaPersona = true;
+    final (suroeste, noreste) = limitesDelRango(rango);
+    _controlador.fitCamera(
+      CameraFit.bounds(
+        bounds: LatLngBounds(suroeste, noreste),
+        padding: const EdgeInsets.all(Espacio.lg),
+      ),
+    );
+  }
+
   Future<void> _centrarEnUbicacion() async {
+    // Con rango, el mapa encuadra el rango en vez de acercarse a la cuadra.
+    if (ref.read(rangoProvider).value case final rango?) {
+      _encuadrarRango(rango);
+      return;
+    }
     final posicion = await ref.read(ubicacionProvider).actual();
     // Si mientras tanto la persona ya movió el mapa, no se lo cambiamos.
     if (!mounted || posicion == null || _movidoPorLaPersona) return;
@@ -94,8 +135,23 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
 
   Future<void> _abrirFiltros() async {
     final filtros = await elegirFiltros(context, _filtros);
-    if (filtros != null && mounted) setState(() => _filtros = filtros);
+    if (filtros != null && mounted) _aplicar(filtros);
   }
+
+  /// Los filtros nuevos conservan el día elegido, salvo que traigan un rango
+  /// de fechas: son dos formas de mirar el tiempo y no se mezclan.
+  void _aplicar(FiltrosMapa filtros) {
+    final conFechas = filtros.desde != null || filtros.hasta != null;
+    setState(
+      () => _filtros = filtros.copyWith(dia: conFechas ? null : _filtros.dia),
+    );
+  }
+
+  /// Volver a un día anterior (o a «Ahora», con null) deja afuera el rango de
+  /// fechas.
+  void _elegirDia(String? dia) => setState(
+    () => _filtros = _filtros.copyWith(dia: dia, desde: null, hasta: null),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -108,8 +164,16 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
       ref.read(focoMapaProvider.notifier).limpiar();
     });
 
+    // El rango del vecino: la primera vez que se conoce, el mapa lo encuadra.
+    ref.listen(rangoProvider, (_, rango) {
+      if (rango.value case final r?) _encuadrarRango(r);
+    });
+    final rango = ref.watch(rangoProvider).value;
+
     final vista = _vista;
-    final consulta = vista == null ? null : (filtros: _filtros, vista: vista);
+    final consulta = vista == null
+        ? null
+        : (filtros: _filtros.copyWith(cerca: rango?.parametro), vista: vista);
     final incidentes = consulta == null
         ? null
         : ref.watch(incidentesProvider(consulta));
@@ -137,10 +201,8 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
           filtrosActivos: _filtros.cantidadActivos,
           alAbrirFiltros: _abrirFiltros,
         ),
-        BarraConsulta(
-          filtrosActuales: _filtros,
-          alAplicar: (filtros) => setState(() => _filtros = filtros),
-        ),
+        BarraConsulta(filtrosActuales: _filtros, alAplicar: _aplicar),
+        _SelectorDia(elegido: _filtros.dia, alElegir: _elegirDia),
         if (error != null)
           _AvisoError(
             mensaje: ErrorApi.desde(error).mensaje,
@@ -165,6 +227,9 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
                 ),
                 children: [
                   const CapaOsm(),
+                  if (rango != null) _CirculoRango(rango),
+                  _ZonasRojas(_puntos ?? const []),
+                  _PinesDeReportes(_puntos ?? const []),
                   _Marcadores(
                     agrupar: _agrupar,
                     alTocarGrupo: (grupo) => _controlador.move(
@@ -298,7 +363,8 @@ class _Marcadores extends StatelessWidget {
               child: _Tocable(
                 etiqueta: '${punto.categoriaNombre}, ${punto.estado.etiqueta}',
                 alTocar: () => mostrarFicha(context, punto.id),
-                child: MarcaEstado(punto.estado),
+                // Adentro, el ícono de la categoría: qué pasó, de un vistazo.
+                child: _MarcaPunto(punto),
               ),
             ),
             Grupo(:final cantidad) => Marker(
@@ -325,6 +391,219 @@ class _Marcadores extends StatelessWidget {
             ),
           },
       ],
+    );
+  }
+}
+
+/// El punto de un incidente. Con muchos reportes lleva un anillo rojo (zona
+/// roja); lo de un día anterior que ya pasó se ve más tenue.
+class _MarcaPunto extends StatelessWidget {
+  const _MarcaPunto(this.punto);
+
+  final PuntoMapa punto;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget marca = MarcaEstado(
+      punto.estado,
+      icono: iconoDeCategoria(punto.categoriaNombre),
+    );
+    if (punto.cantidadReportes >= reportesZonaRoja) {
+      marca = DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: colorZonaRoja.withValues(alpha: 0.6),
+              spreadRadius: 4,
+            ),
+          ],
+        ),
+        child: marca,
+      );
+    }
+    return punto.vigente ? marca : Opacity(opacity: 0.6, child: marca);
+  }
+}
+
+/// El rango del vecino: un círculo con el borde oscuro y un punto amarillo
+/// donde está.
+class _CirculoRango extends StatelessWidget {
+  const _CirculoRango(this.rango);
+
+  final RangoActivo rango;
+
+  @override
+  Widget build(BuildContext context) {
+    final fijos = Theme.of(context).extension<ColoresFijos>()!;
+    return CircleLayer(
+      circles: [
+        CircleMarker(
+          point: rango.centro,
+          radius: rango.radioMetros.toDouble(),
+          useRadiusInMeter: true,
+          color: Colors.transparent,
+          borderColor: fijos.marcadorTrazo,
+          borderStrokeWidth: 2,
+        ),
+        CircleMarker(
+          point: rango.centro,
+          radius: 7,
+          color: const Color(0xFFFFDE59),
+          borderColor: fijos.marcadorBorde,
+          borderStrokeWidth: 3,
+        ),
+      ],
+    );
+  }
+}
+
+/// La zona roja: un círculo alrededor de lo que reportaron muchos. Crece con
+/// los reportes.
+class _ZonasRojas extends StatelessWidget {
+  const _ZonasRojas(this.puntos);
+
+  final List<PuntoMapa> puntos;
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleLayer(
+      circles: [
+        for (final punto in puntos)
+          if (punto.cantidadReportes >= reportesZonaRoja)
+            CircleMarker(
+              point: LatLng(punto.lat, punto.lon),
+              radius: math
+                  .min(80 + 25 * punto.cantidadReportes, 300)
+                  .toDouble(),
+              useRadiusInMeter: true,
+              color: colorZonaRoja.withValues(alpha: 0.18),
+              borderColor: colorZonaRoja,
+              borderStrokeWidth: 1,
+            ),
+      ],
+    );
+  }
+}
+
+/// Al acercarse (la cuadra), los reportes de cada incidente a la vista, cada
+/// uno en su lugar con su foto: el mismo incendio visto desde varios lados.
+/// Tocar uno abre esa publicación.
+class _PinesDeReportes extends ConsumerWidget {
+  const _PinesDeReportes(this.puntos);
+
+  final List<PuntoMapa> puntos;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final camara = MapCamera.of(context);
+    if (camara.zoom < zoomPines) return const SizedBox.shrink();
+    final limites = camara.visibleBounds;
+    final conPines = puntos
+        .where(
+          (p) =>
+              p.cantidadReportes > 1 && limites.contains(LatLng(p.lat, p.lon)),
+        )
+        .take(_maximoConPines);
+
+    return MarkerLayer(
+      markers: [
+        for (final punto in conPines)
+          for (final reporte
+              in ref.watch(reportesDeIncidenteProvider(punto.id)).value ??
+                  const <ReportePublico>[])
+            if (reporte case ReportePublico(
+              ubicacion: (:final lat, :final lon),
+              fotoIds: [final fotoId, ...],
+            ))
+              Marker(
+                point: LatLng(lat, lon),
+                width: altoTactil,
+                height: altoTactil,
+                child: _Tocable(
+                  etiqueta:
+                      'Foto de un vecino: ${punto.categoriaNombre}. Tocá para '
+                      'ver la publicación.',
+                  alTocar: () => context.push(Rutas.reporte(reporte.id)),
+                  child: _PinFoto(fotoId),
+                ),
+              ),
+      ],
+    );
+  }
+}
+
+/// La foto del vecino en un círculo con borde blanco.
+class _PinFoto extends StatelessWidget {
+  const _PinFoto(this.fotoId);
+
+  final int fotoId;
+
+  @override
+  Widget build(BuildContext context) {
+    final fijos = Theme.of(context).extension<ColoresFijos>()!;
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: fijos.marcadorTrazo,
+        border: Border.all(color: fijos.marcadorBorde, width: 3),
+        boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 6)],
+      ),
+      child: ClipOval(
+        child: Image.network(
+          '${Entorno.apiUrl}/fotos/$fotoId',
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
+}
+
+/// «Cuándo»: el mapa de ahora o el de uno de los 7 días anteriores, con lo
+/// que se reportó ese día aunque ya haya pasado.
+class _SelectorDia extends StatelessWidget {
+  const _SelectorDia({required this.elegido, required this.alElegir});
+
+  final String? elegido;
+  final ValueChanged<String?> alElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    Widget chip(String etiqueta, String? dia) => Padding(
+      padding: const EdgeInsets.only(right: Espacio.sm),
+      child: ChoiceChip(
+        label: Text(etiqueta),
+        selected: elegido == dia,
+        onSelected: (_) => alElegir(dia),
+      ),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tema.colorScheme.surface,
+        border: Border(bottom: BorderSide(color: tema.colorScheme.outline)),
+      ),
+      child: Semantics(
+        container: true,
+        label: 'Cuándo',
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(
+            horizontal: Espacio.lg,
+            vertical: Espacio.xs,
+          ),
+          child: Row(
+            children: [
+              chip('Ahora', null),
+              for (final dia in diasAnteriores()) chip(dia.etiqueta, dia.texto),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

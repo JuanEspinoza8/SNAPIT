@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { EncabezadoPagina } from '../../compartido/componentes/EncabezadoPagina.js';
+import { IconoArea } from '../../compartido/componentes/Iconos.js';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { Campo } from '../../compartido/componentes/Campo.js';
 import { Cargando } from '../../compartido/componentes/Cargando.js';
@@ -79,13 +81,11 @@ export function PaginaOrganismos() {
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-texto">Organismos y áreas</h1>
-        <p className="text-texto-secundario">
-          Los organismos y sus áreas, a las que se derivan los incidentes. Lo dado de baja no se borra: queda
-          marcado en la lista, sus incidentes siguen como estaban y se puede reactivar.
-        </p>
-      </div>
+      <EncabezadoPagina
+        icono={<IconoArea className="h-6 w-6" />}
+        titulo="Organismos y áreas"
+        descripcion="Los organismos y sus áreas, a las que se derivan los incidentes. Lo dado de baja no se borra: queda marcado y se puede reactivar."
+      />
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">

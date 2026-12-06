@@ -24,6 +24,7 @@ class Publicacion extends ReportePublico {
     required this.derivadoA,
     required this.estadoIncidente,
     required this.cantidadVecinos,
+    this.comentariosRecientes = const [],
   });
 
   factory Publicacion.desdeJson(Map<String, dynamic> json) {
@@ -50,6 +51,11 @@ class Publicacion extends ReportePublico {
       },
       estadoIncidente: EstadoVisible.desdeApi(incidente['estado'] as String),
       cantidadVecinos: incidente['cantidadVecinos'] as int,
+      comentariosRecientes: [
+        for (final comentario
+            in json['comentariosRecientes'] as List? ?? const [])
+          Comentario.desdeJson(comentario as Map<String, dynamic>),
+      ],
     );
   }
 
@@ -71,12 +77,16 @@ class Publicacion extends ReportePublico {
   /// Cuántos vecinos reportaron el mismo problema.
   final int cantidadVecinos;
 
+  /// Los dos comentarios más recientes, como vista previa (como en Instagram).
+  final List<Comentario> comentariosRecientes;
+
   bool get resuelto => estadoIncidente == EstadoVisible.resuelto;
 
   Publicacion con({
     bool? yaMeGusta,
     int? cantidadMeGusta,
     int? cantidadComentarios,
+    List<Comentario>? comentariosRecientes,
   }) => Publicacion(
     id: id,
     incidenteId: incidenteId,
@@ -95,6 +105,7 @@ class Publicacion extends ReportePublico {
     derivadoA: derivadoA,
     estadoIncidente: estadoIncidente,
     cantidadVecinos: cantidadVecinos,
+    comentariosRecientes: comentariosRecientes ?? this.comentariosRecientes,
   );
 }
 

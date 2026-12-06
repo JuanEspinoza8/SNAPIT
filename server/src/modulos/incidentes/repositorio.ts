@@ -43,6 +43,34 @@ export const INCIDENTE_VISIBLE = Prisma.sql`
                       AND NOT ${MARCADO_PARA_DESESTIMAR(Prisma.raw('rv'))})
   )`;
 
+/** Cuántos días después de caducar todavía se puede consultar un incidente: el mapa de un día anterior. */
+export const DIAS_DE_HISTORIAL = 7;
+
+/**
+ * Lo que se puede leer aunque ya no esté en el mapa: como INCIDENTE_VISIBLE, pero también lo que caducó o se le
+ * venció la vigencia en los últimos DIAS_DE_HISTORIAL días. Así se puede volver a un día anterior y ver qué pasó
+ * (la ficha, sus fotos y sus comentarios). Solo para leer: comentar, seguir o confirmar piden que esté vigente.
+ * Va con el alias `i`.
+ */
+export const INCIDENTE_CONSULTABLE = Prisma.sql`
+  i.estado <> 'DESESTIMADO'
+  AND i.incidente_principal_id IS NULL
+  AND (i.caducado_en IS NULL OR i.caducado_en > now() - make_interval(days => ${DIAS_DE_HISTORIAL}::int))
+  AND (i.vigente_hasta IS NULL OR i.vigente_hasta > now() - make_interval(days => ${DIAS_DE_HISTORIAL}::int))
+  AND NOT (
+    EXISTS (SELECT 1 FROM reporte rm JOIN incidente im ON im.id = rm.incidente_id
+            WHERE (im.id = i.id OR im.incidente_principal_id = i.id)
+              AND ${MARCADO_PARA_DESESTIMAR(Prisma.raw('rm'))})
+    AND NOT EXISTS (SELECT 1 FROM reporte rv JOIN incidente iv ON iv.id = rv.incidente_id
+                    WHERE (iv.id = i.id OR iv.incidente_principal_id = i.id)
+                      AND rv.estado_verificacion <> 'DESESTIMADO'
+                      AND rv.eliminado_en IS NULL
+                      AND NOT ${MARCADO_PARA_DESESTIMAR(Prisma.raw('rv'))})
+  )`;
+
+/** Si sigue vigente: en el mapa de hoy. Lo que se consulta de días anteriores puede ya no estarlo. */
+const VIGENTE = Prisma.sql`(i.caducado_en IS NULL AND (i.vigente_hasta IS NULL OR i.vigente_hasta > now()))`;
+
 /**
  * Los que la tarea diaria tiene que caducar (F12, #155): temporales vencidos, todavía sin marcar, que no están
  * resueltos, desestimados ni unidos a otro. Un permanente nunca caduca, aunque tenga una fecha cargada.
@@ -95,16 +123,33 @@ export interface PuntoMapa {
   enRevision: boolean;
   primerReporteEn: Date;
   cantidadReportes: number;
+  /** Si sigue en el mapa de hoy: lo de un día anterior puede haber caducado. */
+  vigente: boolean;
 }
 
 // Lo que pueden filtrar el mapa y el feed, siempre sobre lo visible.
 export function condicionesDe(filtros: Filtros) {
-  const condiciones = [INCIDENTE_VISIBLE];
+  // Un día anterior: lo que se reportó ese día, aunque después haya caducado o se haya resuelto.
+  const condiciones = [filtros.dia ? INCIDENTE_CONSULTABLE : INCIDENTE_VISIBLE];
+  if (filtros.dia) {
+    condiciones.push(Prisma.sql`EXISTS (
+      SELECT 1 FROM reporte rd JOIN incidente id_ ON id_.id = rd.incidente_id
+      WHERE (id_.id = i.id OR id_.incidente_principal_id = i.id)
+        AND rd.estado_verificacion <> 'DESESTIMADO' AND rd.eliminado_en IS NULL
+        AND rd.registrado_en BETWEEN ${filtros.dia.inicio} AND ${filtros.dia.fin})`);
+  }
   if (filtros.categoriaId) condiciones.push(Prisma.sql`i.categoria_id = ${filtros.categoriaId}`);
   if (filtros.estado) condiciones.push(Prisma.sql`i.estado = ${filtros.estado}::estado_incidente`);
   if (filtros.desde) condiciones.push(Prisma.sql`i.primer_reporte_en >= ${filtros.desde}`);
   if (filtros.hasta) condiciones.push(Prisma.sql`i.primer_reporte_en <= ${filtros.hasta}`);
   if (filtros.barrio) condiciones.push(Prisma.sql`${BARRIO} = ${filtros.barrio}`);
+  if (filtros.cerca) {
+    const { lat, lon, radio } = filtros.cerca;
+    // ST_DWithin sobre geography mide en metros y usa el índice GIST.
+    condiciones.push(
+      Prisma.sql`ST_DWithin(i.ubicacion, ST_SetSRID(ST_MakePoint(${lon}, ${lat}), 4326)::geography, ${radio})`,
+    );
+  }
   if (filtros.bbox) {
     const { oeste, sur, este, norte } = filtros.bbox;
     const rectangulo = Prisma.sql`ST_MakeEnvelope(${oeste}, ${sur}, ${este}, ${norte}, 4326)`;
@@ -128,7 +173,8 @@ export function listarVisibles(filtros: Filtros) {
            i.estado::text AS estado,
            i.estado = 'REGISTRADO' AS "enRevision",
            i.primer_reporte_en AS "primerReporteEn",
-           i.cantidad_reportes AS "cantidadReportes"
+           i.cantidad_reportes AS "cantidadReportes",
+           ${VIGENTE} AS vigente
     FROM incidente i
     JOIN categoria c ON c.id = i.categoria_id
     WHERE ${Prisma.join(condiciones, ' AND ')}
@@ -138,7 +184,8 @@ export function listarVisibles(filtros: Filtros) {
 /** Cuántas fotos trae cada tarjeta del feed: alcanzan para el carrusel, el resto se ve en la ficha. */
 export const FOTOS_POR_TARJETA = 5;
 
-export interface TarjetaFeed extends PuntoMapa {
+// El feed solo muestra lo vigente: no necesita la marca.
+export interface TarjetaFeed extends Omit<PuntoMapa, 'vigente'> {
   severidad: string;
   derivadoA: { id: number; nombre: string } | null;
   direccion: string | null;
@@ -224,7 +271,8 @@ export function buscarPrincipal(id: number) {
   return prisma.incidente.findUnique({ where: { id }, select: { id: true, incidentePrincipalId: true } });
 }
 
-export async function buscarVisible(id: number) {
+/** El incidente [id], si se puede ver (o, con [consultable], si se puede leer aunque ya haya caducado). */
+export async function buscarVisible(id: number, consultable = false) {
   const [incidente] = await prisma.$queryRaw<
     (PuntoMapa & {
       severidad: string;
@@ -249,10 +297,11 @@ export async function buscarVisible(id: number) {
            i.resuelto_en AS "resueltoEn",
            ${DERIVADO_A} AS "derivadoA",
            i.tipo_vigencia::text AS "tipoVigencia",
-           i.vigente_hasta AS "vigenteHasta"
+           i.vigente_hasta AS "vigenteHasta",
+           ${VIGENTE} AS vigente
     FROM incidente i
     JOIN categoria c ON c.id = i.categoria_id
-    WHERE i.id = ${id} AND ${INCIDENTE_VISIBLE}`;
+    WHERE i.id = ${id} AND ${consultable ? INCIDENTE_CONSULTABLE : INCIDENTE_VISIBLE}`;
   return incidente;
 }
 

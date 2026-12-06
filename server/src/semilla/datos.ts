@@ -400,7 +400,8 @@ export const PARAMETROS: { clave: string; valor: string; tipo: 'entero' | 'decim
     },
     {
       clave: 'verificacion.dias_foto_antigua',
-      valor: '7',
+      // Diez días: alcanza para una foto que el vecino sacó y subió unos días después.
+      valor: '10',
       tipo: 'entero',
       descripcion: 'Días entre la foto y el reporte a partir de los cuales la foto se considera vieja',
     },

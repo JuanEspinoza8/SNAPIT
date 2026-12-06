@@ -162,6 +162,7 @@ describe('recorrido sin obstáculos', () => {
     expect(res.body.distanciaMetros).toBeLessThan(205);
     // A 50 m por minuto.
     expect(res.body.minutosEstimados).toBe(Math.ceil(res.body.distanciaMetros / 50));
+    expect(res.body.evitados).toEqual([]);
   });
 
   it('recorre cada tramo en el sentido en que se camina, aunque esté cargado al revés', async () => {
@@ -199,12 +200,18 @@ describe('un obstáculo cambia el recorrido según el perfil', () => {
     expect(pasaPor(esquinas, '10', '20')).toBe(false);
     expect(res.body.distanciaMetros).toBeGreaterThan(395);
     expect(res.body.distanciaMetros).toBeLessThan(405);
+    // Y dice qué esquivó, para que la app avise por qué da la vuelta.
+    expect(res.body.evitados).toEqual([
+      expect.objectContaining({ id: veredaRota, categoria: 'Vereda rota', lat: expect.any(Number) }),
+    ]);
   });
 
   it('al coche de bebé solo lo encarece: 100 + 250 sigue siendo menos que dar la vuelta', async () => {
     const res = await pedirRecorrido('Coche de bebé', '00', '20');
 
     expect(esquinasDe(res.body.geometria)).toEqual(['00', '10', '20']);
+    // Pasa igual por la cuadra: no esquivó nada.
+    expect(res.body.evitados).toEqual([]);
   });
 
   const noCuenta: [string, () => Promise<Prisma.IncidenteUncheckedUpdateInput>][] = [

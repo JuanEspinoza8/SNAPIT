@@ -76,7 +76,7 @@ function renderReportar() {
           <AvisoFlotante />
           <Routes>
             <Route path="/reportar" element={<PaginaReportar />} />
-            <Route path="/" element={<h1>Inicio</h1>} />
+            <Route path="/mapa" element={<h1>Mapa</h1>} />
           </Routes>
         </MemoryRouter>
       </ProveedorCliente>
@@ -271,14 +271,14 @@ describe('cargar un reporte desde la web', () => {
     expect(screen.getByLabelText('Categoría')).toHaveValue('3');
   });
 
-  it('al enviar vuelve al inicio con un aviso arriba: queda pendiente, y se cierra con «Cerrar»', async () => {
+  it('al enviar vuelve al mapa con un aviso arriba: queda pendiente, y se cierra con «Cerrar»', async () => {
     const usuario = userEvent.setup();
     renderReportar();
     await completar(usuario);
 
     await usuario.click(screen.getByRole('button', { name: 'Enviar reporte' }));
 
-    expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mapa' })).toBeInTheDocument();
     const aviso = screen.getByRole('status');
     expect(within(aviso).getByText('Reporte enviado')).toBeInTheDocument();
     expect(within(aviso).getByText('Queda pendiente de aprobación antes de publicarse.')).toBeInTheDocument();

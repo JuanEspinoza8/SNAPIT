@@ -155,7 +155,7 @@ class _Contenido extends ConsumerWidget {
             children: [
               Align(
                 alignment: Alignment.centerLeft,
-                child: BotonMeGusta(reporte),
+                child: BotonMeGusta(reporte, cerrado: ficha?.vigente == false),
               ),
               if (reporte.descripcion case final descripcion?
                   when descripcion.trim().isNotEmpty) ...[
@@ -166,7 +166,7 @@ class _Contenido extends ConsumerWidget {
               if (ficha != null) ...[
                 const SizedBox(height: Espacio.lg),
                 CabeceraProblema(ficha),
-                if (esVecino) ...[
+                if (esVecino && ficha.vigente) ...[
                   const SizedBox(height: Espacio.lg),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -189,7 +189,10 @@ class _Contenido extends ConsumerWidget {
                 ],
               ],
               const Divider(height: Espacio.xxl),
-              SeccionComentarios.deReporte(reporte.id),
+              SeccionComentarios.deReporte(
+                reporte.id,
+                cerrado: ficha?.vigente == false,
+              ),
             ],
           ),
         ),

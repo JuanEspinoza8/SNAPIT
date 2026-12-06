@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type { OpcionesPeticion } from '../../compartido/red/cliente.js';
 import { useCliente } from '../../compartido/red/clienteContexto.js';
 import { aErrorApi } from '../../compartido/red/error.js';
+import { parametroCerca, useRango } from '../../compartido/rango/Rango.js';
 import { useSesion } from '../../compartido/sesion/sesionContexto.js';
 import type { FichaIncidente } from '../mapa/tipos.js';
 import type { Comentario, PaginaPublicaciones, ReportePublico } from './tipos.js';
@@ -31,12 +32,15 @@ function usePedir() {
 /** El feed de publicaciones, de a páginas: cada una arranca donde terminó la anterior (paginación por cursor). */
 export function useFeed() {
   const { pedir, quien } = usePedir();
+  // El vecino con rango ve solo lo que pasa a esa distancia.
+  const cerca = parametroCerca(useRango().rango);
   return useInfiniteQuery({
-    queryKey: ['feed', quien],
+    queryKey: ['feed', quien, cerca],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => {
       const parametros = new URLSearchParams({ limite: String(POR_PAGINA) });
       if (pageParam) parametros.set('cursor', pageParam);
+      if (cerca) parametros.set('cerca', cerca);
       return pedir<PaginaPublicaciones>(`social/feed?${parametros}`);
     },
     getNextPageParam: (ultima) => ultima.siguiente,
@@ -195,4 +199,25 @@ export function useAccionesSociales(sobre: Comentable) {
       onSuccess: refrescar,
     }),
   };
+}
+
+/** Si el vecino sigue el problema, para avisarle sus cambios en la app. Solo se pregunta por un vecino. */
+export function useSeguimiento(incidenteId: number, activa: boolean) {
+  const { pedir, quien } = usePedir();
+  return useQuery({
+    queryKey: ['incidente', incidenteId, 'seguimiento', quien],
+    queryFn: () => pedir<{ siguiendo: boolean }>(`incidentes/${incidenteId}/seguimiento`),
+    enabled: activa,
+  });
+}
+
+/** Seguir o dejar de seguir el problema. Al salir bien, el botón pasa al otro estado. */
+export function useCambiarSeguimiento(incidenteId: number) {
+  const pedir = usePedirConSesion();
+  const consulta = useQueryClient();
+  return useMutation({
+    mutationFn: (seguir: boolean) =>
+      pedir<void>(`incidentes/${incidenteId}/seguimiento`, { metodo: seguir ? 'POST' : 'DELETE' }),
+    onSuccess: () => consulta.invalidateQueries({ queryKey: ['incidente', incidenteId, 'seguimiento'] }),
+  });
 }

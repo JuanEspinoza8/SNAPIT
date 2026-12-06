@@ -21,7 +21,7 @@ import { calcularReputacion, type ParametrosVerificacion } from './calculo.js';
 const PARAMETROS: DefinicionParametros<keyof ParametrosVerificacion> = definirParametros({
   distanciaExifMaxM: { clave: 'verificacion.distancia_exif_max_m', valor: 100, valido: noNegativo },
   hammingDuplicadoMax: { clave: 'verificacion.hamming_duplicado_max', valor: 6, valido: bitsDelHash },
-  diasFotoAntigua: { clave: 'verificacion.dias_foto_antigua', valor: 7, valido: noNegativo },
+  diasFotoAntigua: { clave: 'verificacion.dias_foto_antigua', valor: 10, valido: noNegativo },
 });
 
 /** Los parámetros verificacion.* de parametro_sistema. */

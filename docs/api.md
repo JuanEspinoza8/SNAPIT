@@ -349,7 +349,8 @@ Los tres son obligatorios. Responde **200**:
 {
   "distanciaMetros": 478,
   "minutosEstimados": 10,
-  "geometria": { "type": "LineString", "coordinates": [[-68.0859, -38.9584], [-68.0871, -38.9590], [-68.0897, -38.9601]] }
+  "geometria": { "type": "LineString", "coordinates": [[-68.0859, -38.9584], [-68.0871, -38.9590], [-68.0897, -38.9601]] },
+  "evitados": [{ "id": 31, "categoria": "Incendio", "direccion": "Lanín 200, Área Centro Este", "lat": -38.9590, "lon": -68.0871 }]
 }
 ```
 
@@ -357,6 +358,7 @@ Los tres son obligatorios. Responde **200**:
 - `minutosEstimados`: la distancia a `ruteo.velocidad_m_por_min`, redondeada hacia arriba.
 - `geometria`: la traza en GeoJSON, de la esquina más cercana al origen a la más cercana al destino. Cada punto es `[longitud, latitud]`.
 - Cambiar el perfil puede cambiar el camino: lo que bloquea a una silla de ruedas puede solo encarecerle el paso a un bastón.
+- `evitados`: los incidentes vigentes que el recorrido esquivó, para avisarle a quien camina por qué da la vuelta («evitamos un incendio en Lanín 200»). Se calcula también el camino que haría sin tener en cuenta los incidentes: los que obstruyen ese camino, le afectan al perfil (intransitables o que le encarecen el paso) y no están en el elegido, son los esquivados. Vacía si no esquivó nada.
 
 | Status | `codigo` | Cuándo |
 |---|---|---|
@@ -749,9 +751,11 @@ Los puntos del mapa. Todos los filtros son opcionales y se combinan entre sí:
 | Parámetro | Ejemplo | Qué filtra |
 |---|---|---|
 | `bbox` | `-68.1,-38.97,-68.03,-38.93` | El rectángulo que se ve en pantalla: **oeste,sur,este,norte** en grados. Conviene mandarlo siempre, para no traer toda la ciudad. Un punto justo sobre el borde cuenta como adentro. |
+| `cerca` | `-38.95,-68.06,20000` | **El rango del vecino**: `lat,lon,radio` (radio en metros, hasta 100000). Solo lo que está a menos de esa distancia del punto. Se combina con `bbox` y con los demás filtros. El feed lo acepta igual. |
 | `categoriaId` | `3` | Una categoría (`GET /api/categorias`) |
 | `estado` | `REGISTRADO` | `REGISTRADO`, `VERIFICADO`, `DERIVADO`, `EN_EJECUCION` o `RESUELTO` |
 | `desde` / `hasta` | `2026-10-01` | Fecha del primer reporte. Con solo la fecha se toma el día completo en hora de Argentina; también aceptan fecha y hora ISO 8601. |
+| `dia` | `2026-11-28` | **El mapa de un día anterior**, de hoy hasta 7 días atrás (en hora de Argentina): los incidentes con algún reporte no desestimado registrado ese día, **aunque después hayan caducado o se hayan resuelto**. No se combina con `desde` ni `hasta`. |
 | `barrio` | `Villa Ceferino` | Un barrio, escrito tal como lo devuelve [`GET /api/barrios`](#get-apibarrios) (incluido `Sin barrio`). Los incidentes que todavía no tienen dirección no entran en ningún barrio. |
 
 Responde **200**, del más nuevo al más viejo:
@@ -768,11 +772,14 @@ Responde **200**, del más nuevo al más viejo:
       "estado": "REGISTRADO",
       "enRevision": true,
       "primerReporteEn": "2026-10-06T15:15:33.494Z",
-      "cantidadReportes": 1
+      "cantidadReportes": 1,
+      "vigente": true
     }
   ]
 }
 ```
+
+`vigente` es `false` en lo que ya no está en el mapa de hoy (caducó o se le venció la vigencia): solo aparece pidiendo un `dia`.
 
 `enRevision` es `true` mientras el incidente está `REGISTRADO` (todavía sin verificar): conviene mostrarlo distinto. `categoriaNombre` viene aunque la categoría esté desactivada (`GET /api/categorias` solo lista las activas). Un filtro inválido responde **400** `DATOS_INVALIDOS` con `detalles`.
 
@@ -798,9 +805,12 @@ La ficha que se abre al tocar un punto. Si el incidente se unió a otro, respond
   "resueltoEn": null,
   "derivadoA": null,
   "tipoVigencia": "TEMPORAL",
-  "vigenteHasta": "2026-12-01T19:02:11.000Z"
+  "vigenteHasta": "2026-12-01T19:02:11.000Z",
+  "vigente": true
 }
 ```
+
+- `vigente`: si sigue en el mapa de hoy. Un incidente que caducó (o se le venció la vigencia) **se puede leer 7 días más**, con `vigente: false`, para volver a un día anterior y ver qué pasó: la ficha, sus reportes, cada publicación y los comentarios. Mientras tanto no se confirma, no se sigue, no se comenta ni se le da me gusta (**404**, como si no existiera).
 
 - `tipoVigencia` y `vigenteHasta` (F12): `TEMPORAL` vence en `vigenteHasta`; `PERMANENTE` no vence y `vigenteHasta` es `null`. La ficha muestra «Vigente hasta el …» o «Permanente».
 - `derivadoA`: el área que le corresponde, `{ "id": 4, "nombre": "Bacheo" }`, para mostrar «Le corresponde al área de Bacheo». Es la que le asignó el operador al derivarlo o, si todavía no lo derivó, la de su categoría: no quiere decir que ya se derivó (eso lo dice `estado`). `null` mientras está en revisión (`enRevision`).
@@ -817,7 +827,7 @@ La ficha que se abre al tocar un punto. Si el incidente se unió a otro, respond
   - Sin nada cargado cerca: `"Sin barrio"`.
   - `null` mientras todavía no se completó (unos segundos después de reportar, o más si Nominatim no respondía).
 
-Desestimado, caducado o inexistente: **404** `INCIDENTE_NO_ENCONTRADO`. Un id que no es un entero positivo (o no entra en la base): **400** `DATOS_INVALIDOS`.
+Desestimado, caducado hace más de 7 días o inexistente: **404** `INCIDENTE_NO_ENCONTRADO`. Un id que no es un entero positivo (o no entra en la base): **400** `DATOS_INVALIDOS`.
 
 ### `GET /api/incidentes/feed`
 La pantalla de inicio: los mismos incidentes que el mapa, en el mismo orden (del más nuevo al más viejo), con sus fotos y de a páginas. Pública, sin sesión. Acepta los filtros de [`GET /api/incidentes`](#get-apiincidentes) y además:
@@ -1020,6 +1030,9 @@ El feed de publicaciones: **cada reporte publicado** (`VERIFICADO`, sin eliminar
       "cantidadMeGusta": 0,
       "cantidadComentarios": 1,
       "yaMeGusta": false,
+      "comentariosRecientes": [
+        { "id": 40, "texto": "Gracias por reportarlo…", "creadoEn": "2026-10-06T15:15:40.000Z", "editadoEn": null, "autor": { "numero": null, "nombre": "SnapIt", "sistema": true }, "esMio": false }
+      ],
       "categoria": { "id": 1, "nombre": "Pozo en la calzada" },
       "severidad": "MODERADA",
       "direccion": "Antártida Argentina 3800, Huiliches",
@@ -1035,6 +1048,7 @@ El feed de publicaciones: **cada reporte publicado** (`VERIFICADO`, sin eliminar
 
 - `categoria` es la del incidente (un operador la puede haber corregido); `severidad`, la que declaró el vecino; `direccion` y el punto, los del reporte.
 - `derivadoA`: el área que atiende el problema, como en el feed de incidentes.
+- `comentariosRecientes`: los dos comentarios más recientes de la publicación (o menos, si tiene menos), del más viejo al más nuevo y con la misma forma que en `GET /api/social/reportes/:id/comentarios`. Son una vista previa, como en Instagram: el resto se lee en la publicación. Se piden en una sola consulta para toda la página.
 - `incidente.estado` dice en qué está el problema (`RESUELTO` con `resueltoEn` cuando se cerró) y `cantidadVecinos`, cuántos vecinos lo reportaron.
 
 ### `GET /api/social/incidentes/:id/reportes`
@@ -1048,6 +1062,8 @@ Los reportes que forman el incidente, del más viejo al más nuevo:
       "id": 19,
       "incidenteId": 17,
       "descripcion": "Una baldosa rota frente al kiosco",
+      "lat": -38.9516,
+      "lon": -68.0591,
       "creadoEn": "2026-10-20T11:46:46.388Z",
       "autor": { "numero": 1, "nombre": "Vecino 1", "sistema": false },
       "fotos": [{ "id": 19, "url": "/api/fotos/19" }],
@@ -1059,7 +1075,9 @@ Los reportes que forman el incidente, del más viejo al más nuevo:
 }
 ```
 
-Incidente desestimado, caducado o inexistente: **404** `INCIDENTE_NO_ENCONTRADO`.
+`lat` y `lon` son el punto donde se sacó cada reporte: el mapa dibuja un pin por reporte al acercarse.
+
+Incidente desestimado, caducado hace más de 7 días o inexistente: **404** `INCIDENTE_NO_ENCONTRADO`.
 
 ### `GET /api/social/incidentes/:id/comentarios`
 Los comentarios sobre el incidente en general (no los de sus fotos), también los que se hicieron en un incidente que después se le unió, del más viejo al más nuevo:

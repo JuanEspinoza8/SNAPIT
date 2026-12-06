@@ -141,9 +141,17 @@ describe('caducarIncidentes', () => {
     expect(await listarVencidos()).not.toContain(id);
   });
 
-  it('después de caducarlo, el incidente sigue fuera de la ficha pública', async () => {
+  it('después de caducarlo, la ficha se puede leer una semana más, como algo que ya pasó', async () => {
     const id = await crearIncidente();
     await caducarIncidentes([id]);
+
+    const res = await request(app).get(`/api/incidentes/${id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.vigente).toBe(false);
+  });
+
+  it('pasada la semana desde que caducó, la ficha ya no se encuentra', async () => {
+    const id = await crearIncidente({ vigenteHasta: haceDias(9), caducadoEn: haceDias(8) });
 
     expect((await request(app).get(`/api/incidentes/${id}`)).status).toBe(404);
   });

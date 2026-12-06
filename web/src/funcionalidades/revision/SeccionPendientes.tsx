@@ -1,9 +1,10 @@
+import { BOTON_IA } from '../../compartido/componentes/BotonIa.js';
+import { IconoIa } from '../../compartido/componentes/Iconos.js';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { Cargando } from '../../compartido/componentes/Cargando.js';
 import { aErrorApi } from '../../compartido/red/error.js';
 import { resultadoIa } from './estadoIa.js';
 import {
-  botonPrimario,
   botonSecundario,
   dolares,
   enlace,
@@ -52,8 +53,9 @@ export function SeccionPendientes({ revision, alRevisar, alVerIncidente }: Props
             type="button"
             onClick={() => procesar.mutate()}
             disabled={enCurso || procesar.isPending || sinMirar === 0}
-            className={botonPrimario}
+            className={BOTON_IA}
           >
+            <IconoIa />
             {enCurso ? 'Procesando…' : `Procesar con IA${sinMirar ? ` (${sinMirar})` : ''}`}
           </button>
         </div>

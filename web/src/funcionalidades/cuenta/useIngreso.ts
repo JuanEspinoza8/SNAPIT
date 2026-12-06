@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useCortina } from '../../compartido/componentes/Cortina.js';
 import { useAlmacen, useCliente } from '../../compartido/red/clienteContexto.js';
 import { crearRepositorioAuth } from '../../compartido/red/repositorioAuth.js';
 import { destinoTrasIngreso } from '../../compartido/sesion/usuario.js';
@@ -17,6 +18,7 @@ export function useIngreso() {
   const navegar = useNavigate();
   const { state } = useLocation();
   const { guardarSesion } = useSesion();
+  const { correr } = useCortina();
   const repositorio = useMemo(() => crearRepositorioAuth(cliente), [cliente]);
 
   return useMutation({
@@ -28,8 +30,12 @@ export function useIngreso() {
         tokenAcceso: ingreso.tokenAcceso,
         tokenRenovacion: ingreso.tokenRenovacion,
       });
-      guardarSesion(ingreso.usuario);
-      navegar(destinoTrasIngreso(state, ingreso.usuario), { replace: true });
+      // La entrada pasa detrás de la cortina, con el saludo por su nombre.
+      const nombre = ingreso.usuario.nombre.trim().split(/\s+/)[0];
+      return correr(nombre ? `¡Hola, ${nombre}!` : '¡Hola!', () => {
+        guardarSesion(ingreso.usuario);
+        navegar(destinoTrasIngreso(state, ingreso.usuario), { replace: true });
+      });
     },
   });
 }

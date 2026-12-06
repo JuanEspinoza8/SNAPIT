@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ProveedorCortina } from './compartido/componentes/Cortina.js';
+import { ProveedorRango } from './compartido/rango/Rango.js';
 import { router } from './compartido/componentes/Rutas.js';
 import { ProveedorCliente } from './compartido/red/clienteContexto.js';
 import { ProveedorSesion } from './compartido/sesion/sesionContexto.js';
@@ -29,7 +31,11 @@ async function arrancar() {
       <QueryClientProvider client={consulta}>
         <ProveedorCliente>
           <ProveedorSesion>
-            <RouterProvider router={router} />
+            <ProveedorCortina>
+              <ProveedorRango>
+                <RouterProvider router={router} />
+              </ProveedorRango>
+            </ProveedorCortina>
           </ProveedorSesion>
         </ProveedorCliente>
       </QueryClientProvider>

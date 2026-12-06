@@ -49,6 +49,7 @@ class ReportePublico {
     required this.cantidadMeGusta,
     required this.cantidadComentarios,
     this.yaMeGusta = false,
+    this.ubicacion,
   });
 
   factory ReportePublico.desdeJson(Map<String, dynamic> json) => ReportePublico(
@@ -63,6 +64,13 @@ class ReportePublico {
     cantidadMeGusta: json['cantidadMeGusta'] as int,
     cantidadComentarios: json['cantidadComentarios'] as int,
     yaMeGusta: json['yaMeGusta'] as bool? ?? false,
+    ubicacion: switch ((json['lat'], json['lon'])) {
+      (final num lat, final num lon) => (
+        lat: lat.toDouble(),
+        lon: lon.toDouble(),
+      ),
+      _ => null,
+    },
   );
 
   final int id;
@@ -76,6 +84,10 @@ class ReportePublico {
 
   /// Si quien mira ya le dio me gusta. Sin sesión, false.
   final bool yaMeGusta;
+
+  /// Dónde se sacó: el mapa dibuja un pin por reporte al acercarse. (En una
+  /// publicación del feed, `lat` y `lon` son los del incidente.)
+  final ({double lat, double lon})? ubicacion;
 }
 
 class Comentario {

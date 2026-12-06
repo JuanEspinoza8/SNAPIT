@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { useEffect } from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { diasAnteriores } from '../src/funcionalidades/mapa/dias.js';
 import { PaginaMapa } from '../src/funcionalidades/mapa/PaginaMapa.js';
 import type { PuntoMapa } from '../src/funcionalidades/mapa/tipos.js';
 import { renderRuta } from './apoyo.js';
@@ -136,6 +137,58 @@ describe('mapa público', () => {
         hasta: '2026-10-05',
       });
     });
+  });
+
+  it('vuelve a un día anterior: pide ese día, sin el rango de fechas, y «Ahora» vuelve al mapa de hoy', async () => {
+    const usuario = userEvent.setup();
+    renderRuta('/mapa', <PaginaMapa />);
+    await screen.findByText('2 incidentes en esta zona');
+    const [ayer, anteayer] = diasAnteriores();
+
+    expect(screen.getByRole('button', { name: 'Ahora' })).toHaveAttribute('aria-pressed', 'true');
+    // Los 7 días anteriores, de ayer para atrás.
+    expect(screen.getByRole('group', { name: 'Cuándo' }).querySelectorAll('button')).toHaveLength(8);
+
+    await usuario.type(screen.getByLabelText('Desde'), '2026-10-01');
+    await usuario.click(screen.getByRole('button', { name: anteayer!.etiqueta }));
+
+    await waitFor(() =>
+      expect(Object.fromEntries(pedidos.at(-1)!.searchParams)).toEqual({
+        bbox: '-68.1000,-38.9700,-68.0300,-38.9300',
+        dia: anteayer!.texto,
+      }),
+    );
+    expect(screen.getByLabelText('Desde')).toBeDisabled();
+    expect(screen.getByText(/^Lo que se reportó el /)).toBeInTheDocument();
+
+    await usuario.click(screen.getByRole('button', { name: 'Ayer' }));
+    await waitFor(() => expect(pedidos.at(-1)!.searchParams.get('dia')).toBe(ayer!.texto));
+
+    await usuario.click(screen.getByRole('button', { name: 'Ahora' }));
+    await waitFor(() => expect(pedidos.at(-1)!.searchParams.has('dia')).toBe(false));
+    expect(screen.getByLabelText('Desde')).toBeEnabled();
+  });
+
+  it('la ficha de algo que ya pasó lo avisa', async () => {
+    servidor.use(
+      http.get('*/api/incidentes/2', () =>
+        HttpResponse.json({
+          ...punto(2, 'RESUELTO'),
+          vigente: false,
+          categoria: { id: 3, nombre: 'Cordón sin rampa' },
+          cantidadVecinos: 1,
+          direccion: null,
+          fotos: [],
+        }),
+      ),
+    );
+    const usuario = userEvent.setup();
+    renderRuta('/mapa', <PaginaMapa />);
+
+    await usuario.click(await screen.findByRole('button', { name: 'Punto 2' }));
+
+    const ficha = await screen.findByRole('complementary', { name: 'Ficha del incidente' });
+    expect(await within(ficha).findByText('Esto ya pasó.')).toBeInTheDocument();
   });
 
   it('limpiar los filtros vuelve a mostrar todo', async () => {

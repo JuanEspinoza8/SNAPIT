@@ -10,8 +10,9 @@ enum Seccion {
   inicio('Inicio', Icons.home_outlined, 'SnapIt'),
   mapa('Mapa', Icons.map_outlined, 'Mapa de incidentes'),
   reportar('Reportar', Icons.add_a_photo_outlined, 'Reportar un problema'),
-  perfil('Mi perfil', Icons.person_outline, 'Mi perfil'),
-  recorrido('Recorrido', Icons.route_outlined, 'Recorrido accesible');
+  recorrido('Recorrido', Icons.route_outlined, 'Recorrido accesible'),
+  // Mi perfil, a la derecha de todo, como en las redes sociales.
+  perfil('Mi perfil', Icons.person_outline, 'Mi perfil');
 
   const Seccion(this.nombre, this.icono, this.titulo);
 

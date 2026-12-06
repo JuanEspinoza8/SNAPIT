@@ -63,6 +63,36 @@ describe('GET /api/social/feed', () => {
     expect(res.body.siguiente).toBeNull();
   });
 
+  it('cada publicación trae sus dos comentarios más recientes, del más viejo al más nuevo, sin los eliminados', async () => {
+    const reporte = await reportar(puntoNuevo());
+    const vecino = await crearUsuario({ rol: 'VECINO' });
+    vecinos.push(vecino.id);
+    const comentar = (texto: string) =>
+      request(app)
+        .post(`/api/social/reportes/${reporte.id}/comentarios`)
+        .set('Authorization', `Bearer ${crearTokenAcceso(vecino)}`)
+        .send({ texto });
+    await comentar('Primero');
+    await comentar('Segundo');
+    const borrado = await comentar('Borrado');
+    await prisma.comentario.update({ where: { id: borrado.body.id }, data: { eliminadoEn: new Date() } });
+    await comentar('Tercero');
+
+    const res = await feed('', crearTokenAcceso(vecino));
+
+    const [publicacion] = res.body.reportes;
+    // El de SnapIt al publicar más los tres que quedan.
+    expect(publicacion.cantidadComentarios).toBe(4);
+    expect(publicacion.comentariosRecientes).toEqual([
+      expect.objectContaining({
+        texto: 'Segundo',
+        esMio: true,
+        autor: expect.objectContaining({ nombre: 'Vecino 2' }),
+      }),
+      expect.objectContaining({ texto: 'Tercero', esMio: true }),
+    ]);
+  });
+
   it('no trae los pendientes, los desestimados ni los eliminados', async () => {
     const punto = puntoNuevo();
     const publicado = await reportar(punto);

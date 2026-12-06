@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { BOTON_IA } from '../../compartido/componentes/BotonIa.js';
+import { IconoIa } from '../../compartido/componentes/Iconos.js';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { CampoSelecto } from '../../compartido/componentes/CampoSelecto.js';
 import { Cargando } from '../../compartido/componentes/Cargando.js';
@@ -11,8 +13,6 @@ import { momento, partirContenido, periodo } from './formato.js';
 import type { Informe, PedidoInforme, ResumenInforme } from './tipos.js';
 import { useBarrios, useDescargarPdf, useGenerarInforme, useHistorial, useInforme } from './useInformes.js';
 
-const BOTON_PRIMARIO =
-  'rounded-md bg-primario px-4 py-2 text-sm font-semibold text-sobre-primario hover:opacity-90 disabled:opacity-60';
 const BOTON_SECUNDARIO =
   'rounded-md border border-borde bg-superficie px-3 py-2 text-sm font-semibold text-primario hover:bg-superficie-alterna disabled:text-texto-secundario';
 
@@ -128,7 +128,8 @@ function FormularioInforme({
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={esperando || !filtros} className={BOTON_PRIMARIO}>
+        <button type="submit" disabled={esperando || !filtros} className={BOTON_IA}>
+          <IconoIa />
           {esperando ? 'Generando…' : 'Generar informe con estos filtros'}
         </button>
         {esperando && (

@@ -658,6 +658,20 @@ void main() {
       expect(find.text('Permanente: no vence'), findsOneWidget);
     });
 
+    testWidgets('lo que ya pasó (desde un día anterior) se lee, pero no se '
+        'confirma, se sigue ni se comenta', (tester) async {
+      await abrirFicha(
+        tester,
+        servidorCon({...fichaJson(), 'vigente': false}),
+        alto: 3000,
+      );
+
+      expect(find.textContaining('Esto ya pasó.'), findsOneWidget);
+      expect(botonSigue, findsNothing);
+      expect(find.text('Seguir'), findsNothing);
+      expect(find.text('Ya pasó: no se puede comentar.'), findsOneWidget);
+    });
+
     testWidgets('si ya confirmó, el botón aparece deshabilitado y lo dice, '
         'también para TalkBack', (tester) async {
       final servidor = servidorCon(fichaJson(), confirmado: true);
@@ -849,6 +863,11 @@ void main() {
 
     await tester.tap(find.text('Seguir'));
     await tester.pumpAndSettle();
+    // Antes de seguir, la ventana explica qué significa.
+    expect(find.text('Seguir este problema'), findsOneWidget);
+    expect(find.textContaining('Te avisamos en la app'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Seguir'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Dejar de seguir'), findsOneWidget);
     expect(
@@ -867,6 +886,24 @@ void main() {
         (p) => p.metodo == 'DELETE' && p.ruta == '/incidentes/3/seguimiento',
       ),
       isTrue,
+    );
+  });
+
+  testWidgets('si cancela la explicación, no lo sigue', (tester) async {
+    final servidor = servidorCon(fichaJson());
+    await abrirFicha(tester, servidor);
+
+    await tester.tap(find.text('Seguir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Seguir'), findsOneWidget);
+    expect(
+      servidor.pedidos.where(
+        (p) => p.metodo == 'POST' && p.ruta == '/incidentes/3/seguimiento',
+      ),
+      isEmpty,
     );
   });
 

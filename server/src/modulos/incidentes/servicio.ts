@@ -49,16 +49,17 @@ export async function listarFeed(pedido: PedidoFeed) {
  * El incidente que ve el público al pedir [id]: si se unió a otro, el principal. No hay cadenas: el principal
  * nunca está unido. Desestimado, caducado o inexistente: 404, porque para el público no existe.
  */
-export async function buscarVisible(id: number) {
+export async function buscarVisible(id: number, consultable = false) {
   const pedido = await repositorio.buscarPrincipal(id);
   if (!pedido) throw noEncontrado();
-  const incidente = await repositorio.buscarVisible(pedido.incidentePrincipalId ?? pedido.id);
+  const incidente = await repositorio.buscarVisible(pedido.incidentePrincipalId ?? pedido.id, consultable);
   if (!incidente) throw noEncontrado();
   return incidente;
 }
 
+// La ficha se puede leer hasta 7 días después de caducar: con `vigente: false`, para ver qué pasó ese día.
 export async function obtenerFicha(id: number) {
-  const incidente = await buscarVisible(id);
+  const incidente = await buscarVisible(id, true);
   const principalId = incidente.id;
 
   const [cantidadVecinos, cantidadConfirmaciones, fotos, fotoCierre] = await Promise.all([

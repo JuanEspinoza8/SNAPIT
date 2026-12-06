@@ -74,13 +74,13 @@ void main() {
     expect(find.text('AV'), findsOneWidget);
     expect(find.text('ana@ejemplo.com'), findsOneWidget);
     expect(find.text('Miembro desde febrero 2026'), findsOneWidget);
-    expect(find.text('EDITAR PERFIL'), findsOneWidget);
+    expect(find.text('Editar perfil'), findsOneWidget);
     expect(find.text('Todavía no hiciste reportes'), findsOneWidget);
   });
 
   testWidgets('cambia el nombre y se ve al volver al perfil', (tester) async {
     final falso = await abrirPerfil(tester);
-    await tester.tap(find.text('EDITAR PERFIL'));
+    await tester.tap(find.text('Editar perfil'));
     await tester.pumpAndSettle();
 
     await tester.enterText(
@@ -101,7 +101,7 @@ void main() {
     tester,
   ) async {
     await abrirPerfil(tester);
-    await tester.tap(find.text('EDITAR PERFIL'));
+    await tester.tap(find.text('Editar perfil'));
     await tester.pumpAndSettle();
 
     final campos = find.byType(TextFormField);
@@ -124,7 +124,7 @@ void main() {
     tester,
   ) async {
     await abrirPerfil(tester);
-    await tester.tap(find.text('EDITAR PERFIL'));
+    await tester.tap(find.text('Editar perfil'));
     await tester.pumpAndSettle();
 
     final campos = find.byType(TextFormField);
@@ -140,7 +140,7 @@ void main() {
 
   testWidgets('si la repetida no coincide, no manda nada', (tester) async {
     final falso = await abrirPerfil(tester);
-    await tester.tap(find.text('EDITAR PERFIL'));
+    await tester.tap(find.text('Editar perfil'));
     await tester.pumpAndSettle();
 
     final campos = find.byType(TextFormField);

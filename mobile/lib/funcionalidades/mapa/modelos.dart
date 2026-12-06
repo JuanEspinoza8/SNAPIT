@@ -52,6 +52,7 @@ class PuntoMapa {
     required this.enRevision,
     required this.primerReporteEn,
     required this.cantidadReportes,
+    this.vigente = true,
   });
 
   factory PuntoMapa.desdeJson(Map<String, dynamic> json) => PuntoMapa(
@@ -64,6 +65,7 @@ class PuntoMapa {
     enRevision: json['enRevision'] as bool,
     primerReporteEn: DateTime.parse(json['primerReporteEn'] as String),
     cantidadReportes: json['cantidadReportes'] as int,
+    vigente: json['vigente'] as bool? ?? true,
   );
 
   final int id;
@@ -75,6 +77,10 @@ class PuntoMapa {
   final bool enRevision;
   final DateTime primerReporteEn;
   final int cantidadReportes;
+
+  /// False en lo que ya no está en el mapa de hoy: solo aparece al volver a
+  /// un día anterior.
+  final bool vigente;
 }
 
 /// Lo que se abre al tocar un punto (`GET /incidentes/:id`).
@@ -97,6 +103,7 @@ class FichaIncidente {
     this.derivadoA,
     this.temporal,
     this.vigenteHasta,
+    this.vigente = true,
   });
 
   factory FichaIncidente.desdeJson(Map<String, dynamic> json) => FichaIncidente(
@@ -137,6 +144,7 @@ class FichaIncidente {
       final String valor => DateTime.parse(valor),
       _ => null,
     },
+    vigente: json['vigente'] as bool? ?? true,
   );
 
   final int id;
@@ -176,6 +184,10 @@ class FichaIncidente {
 
   /// Hasta cuándo está vigente un temporal. Null en uno permanente.
   final DateTime? vigenteHasta;
+
+  /// False si ya caducó: se lee una semana más (al volver a un día
+  /// anterior), pero no se confirma, se sigue ni se comenta.
+  final bool vigente;
 }
 
 class Categoria {
@@ -200,6 +212,8 @@ class FiltrosMapa {
     this.desde,
     this.hasta,
     this.barrio,
+    this.dia,
+    this.cerca,
   });
 
   final int? categoriaId;
@@ -207,6 +221,15 @@ class FiltrosMapa {
   final DateTime? desde;
   final DateTime? hasta;
   final String? barrio;
+
+  /// Un día anterior (AAAA-MM-DD), hasta 7 atrás: lo que se reportó ese día,
+  /// aunque ya haya pasado. Null es el mapa de ahora. No cuenta como filtro:
+  /// se elige arriba del mapa, en «Cuándo».
+  final String? dia;
+
+  /// El rango del vecino (`lat,lon,radio`): lo pone el mapa, no el vecino en
+  /// los filtros, así que tampoco cuenta como filtro.
+  final String? cerca;
 
   int get cantidadActivos => [
         categoriaId,
@@ -222,6 +245,8 @@ class FiltrosMapa {
     Object? desde = _sinCambio,
     Object? hasta = _sinCambio,
     Object? barrio = _sinCambio,
+    Object? dia = _sinCambio,
+    Object? cerca = _sinCambio,
   }) =>
       FiltrosMapa(
         categoriaId: identical(categoriaId, _sinCambio)
@@ -236,6 +261,8 @@ class FiltrosMapa {
             identical(hasta, _sinCambio) ? this.hasta : hasta as DateTime?,
         barrio:
             identical(barrio, _sinCambio) ? this.barrio : barrio as String?,
+        dia: identical(dia, _sinCambio) ? this.dia : dia as String?,
+        cerca: identical(cerca, _sinCambio) ? this.cerca : cerca as String?,
       );
 
   @override
@@ -245,10 +272,13 @@ class FiltrosMapa {
       other.estado == estado &&
       other.desde == desde &&
       other.hasta == hasta &&
-      other.barrio == barrio;
+      other.barrio == barrio &&
+      other.dia == dia &&
+      other.cerca == cerca;
 
   @override
-  int get hashCode => Object.hash(categoriaId, estado, desde, hasta, barrio);
+  int get hashCode =>
+      Object.hash(categoriaId, estado, desde, hasta, barrio, dia, cerca);
 }
 
 /// El rectángulo visible del mapa, en grados.

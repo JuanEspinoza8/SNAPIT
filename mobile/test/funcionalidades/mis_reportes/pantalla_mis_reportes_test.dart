@@ -113,6 +113,11 @@ void main() {
     WidgetTester tester,
     ServidorMisReportes servidor,
   ) async {
+    // Un poco más alto que la pantalla de prueba: arriba de la grilla está el
+    // encabezado del perfil, con el rango.
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await abrirApp(tester, servidor.servidor);
     await tester.tap(
       find.descendant(
@@ -149,7 +154,8 @@ void main() {
     await abrirMisReportes(tester, ServidorMisReportes());
 
     expect(find.text('Todavía no hiciste reportes'), findsOneWidget);
-    expect(find.byType(ListView), findsNothing);
+    // Ninguna foto en la grilla.
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
 
     await tester.tap(find.text('Reportar un problema'));
     await tester.pumpAndSettle();
@@ -448,7 +454,11 @@ void main() {
         incidente: const {'id': 9, 'estado': 'DERIVADO', 'enRevision': false},
       ),
     ];
-    await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, 300),
+      1000,
+    );
     await tester.pumpAndSettle();
 
     expect(servidor.pedidosLista, 2);
@@ -475,7 +485,11 @@ void main() {
     await abrirMisReportes(tester, servidor);
 
     servidor.mios = sinConexion;
-    await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, 300),
+      1000,
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Cordón sin rampa'), findsOneWidget);
@@ -518,9 +532,13 @@ void main() {
 
   group('eliminar un reporte propio', () {
     Future<void> elegirEliminar(WidgetTester tester) async {
-      await tester.tap(
-        find.byTooltip('Opciones de tu reporte de Cordón sin rampa').first,
-      );
+      final menu = find
+          .byTooltip('Opciones de tu reporte de Cordón sin rampa')
+          .first;
+      // La grilla va debajo del encabezado del perfil: se baja hasta la foto.
+      await tester.ensureVisible(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(menu);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Eliminar'));
       await tester.pumpAndSettle();

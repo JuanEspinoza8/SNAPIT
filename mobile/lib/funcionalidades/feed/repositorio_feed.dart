@@ -23,11 +23,20 @@ class RepositorioFeed {
 
   final Dio _dio;
 
-  Future<PaginaFeed> pagina({String? cursor, bool conSesion = false}) async {
+  /// Con [cerca] (el rango del vecino), solo lo que pasa a esa distancia.
+  Future<PaginaFeed> pagina({
+    String? cursor,
+    bool conSesion = false,
+    String? cerca,
+  }) async {
     try {
       final respuesta = await _dio.get<Map<String, dynamic>>(
         '/social/feed',
-        queryParameters: {'limite': porPagina, 'cursor': ?cursor},
+        queryParameters: {
+          'limite': porPagina,
+          'cursor': ?cursor,
+          'cerca': ?cerca,
+        },
         options: Options(extra: {InterceptorSesion.sinSesion: !conSesion}),
       );
       return PaginaFeed.desdeJson(respuesta.data!);

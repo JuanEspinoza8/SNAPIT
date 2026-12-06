@@ -26,6 +26,9 @@ export interface ReportePublico {
   id: number;
   incidenteId: number;
   descripcion: string | null;
+  /** Dónde se sacó: el mapa dibuja un pin por reporte al acercarse. */
+  lat?: number;
+  lon?: number;
   creadoEn: string;
   autor: Autor;
   fotos: Foto[];
@@ -45,6 +48,8 @@ export interface Publicacion extends ReportePublico {
   lon: number;
   /** El área que atiende el problema. */
   derivadoA: { id: number; nombre: string } | null;
+  /** Los dos comentarios más recientes, como vista previa (como en Instagram). */
+  comentariosRecientes?: Comentario[];
   incidente: {
     id: number;
     estado: EstadoVisible;

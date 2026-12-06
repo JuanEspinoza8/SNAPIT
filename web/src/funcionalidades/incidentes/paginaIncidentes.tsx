@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { EncabezadoPagina } from '../../compartido/componentes/EncabezadoPagina.js';
+import { IconoIncidentes } from '../../compartido/componentes/Iconos.js';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { Cargando } from '../../compartido/componentes/Cargando.js';
 import { FotoConSesion } from '../../compartido/componentes/FotoConSesion.js';
@@ -148,13 +150,11 @@ export function PaginaIncidentes() {
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-texto">Incidentes</h1>
-        <p className="text-texto-secundario">
-          El sistema agrupa solo los reportes del mismo problema. Si se equivocó, separá un reporte o uní dos
-          incidentes que son el mismo.
-        </p>
-      </div>
+      <EncabezadoPagina
+        icono={<IconoIncidentes className="h-6 w-6" />}
+        titulo="Incidentes"
+        descripcion="El sistema agrupa solo los reportes del mismo problema. Si se equivocó, separá un reporte o uní dos incidentes que son el mismo."
+      />
 
       {aviso && (
         <p

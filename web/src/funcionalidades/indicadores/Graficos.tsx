@@ -57,7 +57,7 @@ interface PropsTarjeta {
 /** Cada gráfico con su título, sus unidades y sus datos en una tabla que se despliega. */
 export function TarjetaGrafico({ titulo, unidad, vacio, tabla, children, controles }: PropsTarjeta) {
   return (
-    <section aria-label={titulo} className="tarjeta flex min-w-0 flex-col gap-3 p-4">
+    <section aria-label={titulo} className="tarjeta entra flex min-w-0 flex-col gap-3 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="font-semibold text-texto">{titulo}</h3>

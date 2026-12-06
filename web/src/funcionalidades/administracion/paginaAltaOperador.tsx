@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { ChangeEvent, Dispatch, FormEvent, SetStateAction } from 'react';
+import { EncabezadoPagina } from '../../compartido/componentes/EncabezadoPagina.js';
+import { IconoPerfil } from '../../compartido/componentes/Iconos.js';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { Campo } from '../../compartido/componentes/Campo.js';
 import { CampoSelecto } from '../../compartido/componentes/CampoSelecto.js';
@@ -94,13 +96,11 @@ export function PaginaAltaOperador() {
 
   return (
     <section className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold text-texto">Usuarios</h1>
-        <p className="text-texto-secundario">
-          Creá la cuenta de un operador o administrador con una clave inicial, y editá o da de baja a los
-          usuarios desde la lista. Lo cargado no se pierde si el servidor rechaza algo.
-        </p>
-      </div>
+      <EncabezadoPagina
+        icono={<IconoPerfil className="h-6 w-6" />}
+        titulo="Usuarios"
+        descripcion="Creá la cuenta de un operador o administrador con una clave inicial, y editá o da de baja a los usuarios desde la lista."
+      />
 
       {rolCreado && (
         <div

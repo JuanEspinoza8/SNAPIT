@@ -21,6 +21,9 @@ class ServidorDeRecorridos extends ServidorFalso {
 
   /// Si no es null, `/recorridos` responde este error.
   Future<ResponseBody> Function()? errorRecorrido;
+
+  /// Lo que el recorrido esquivó, como lo manda el servidor.
+  List<Map<String, Object?>> evitados = const [];
   Future<ResponseBody> Function()? respuestaBusqueda;
 
   List<Map<String, dynamic>> get consultasRecorrido => [
@@ -38,12 +41,12 @@ class ServidorDeRecorridos extends ServidorFalso {
           respuestaBusqueda?.call() ?? json(200, lugaresJson),
         '/recorridos' =>
           errorRecorrido?.call() ??
-              json(
-                200,
-                recorridoJson(
+              json(200, {
+                ...recorridoJson(
                   metros: pedido.queryParameters['perfilId'] == '1' ? 650 : 450,
                 ),
-              ),
+                'evitados': evitados,
+              }),
         _ => json(200, {
           'usuario': usuarioJson(perfilMovilidadId: perfilDelUsuario),
         }),
@@ -143,6 +146,35 @@ void main() {
       });
     },
   );
+
+  testWidgets('si esquivó un incendio, lo avisa y lo marca en el mapa', (
+    tester,
+  ) async {
+    final servidor = ServidorDeRecorridos()
+      ..evitados = [
+        {
+          'id': 31,
+          'categoria': 'Incendio',
+          'direccion': 'Lanín 200',
+          // Sobre el camino directo, que es lo que esquivó.
+          'lat': -38.9590,
+          'lon': -68.0880,
+        },
+      ];
+    await abrirRecorrido(tester, servidor);
+
+    await origenEnMiUbicacion(tester);
+    await destinoPorDireccion(tester);
+
+    expect(find.text('650 m · 13 min caminando'), findsOneWidget);
+    expect(
+      find.textContaining('Evitamos: Incendio en Lanín 200.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Te llevamos por otro camino.'), findsOneWidget);
+    // El fuego, en el aviso y en el mapa, sobre lo que esquivó.
+    expect(find.byIcon(Icons.local_fire_department), findsNWidgets(2));
+  });
 
   testWidgets('cambiar de perfil recalcula el recorrido y se nota la '
       'diferencia', (tester) async {

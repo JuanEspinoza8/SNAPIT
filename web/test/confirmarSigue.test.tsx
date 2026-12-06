@@ -24,7 +24,10 @@ const usuario = (rol: Rol) => ({
   areaId: null,
 });
 
-const servidor = setupServer();
+const servidor = setupServer(
+  // Si el vecino sigue el problema (el botón «Seguir»): por defecto, no.
+  http.get(`${API}/incidentes/:id/seguimiento`, () => HttpResponse.json({ siguiendo: false })),
+);
 beforeAll(() => servidor.listen());
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());

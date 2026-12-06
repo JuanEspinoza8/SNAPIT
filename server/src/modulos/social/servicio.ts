@@ -62,7 +62,7 @@ const presentarComentario =
   });
 
 export async function listarReportesDeIncidente(id: number, sesionId: number | null = null) {
-  const incidente = await buscarVisible(id);
+  const incidente = await buscarVisible(id, true);
   const [reportes, numeros] = await Promise.all([
     repositorio.listarReportes(incidente.id, sesionId),
     numerar(incidente.id),
@@ -71,7 +71,7 @@ export async function listarReportesDeIncidente(id: number, sesionId: number | n
 }
 
 export async function obtenerReporte(id: number, sesionId: number | null = null) {
-  const reporte = await repositorio.buscarReporte(id, sesionId);
+  const reporte = await repositorio.buscarReporte(id, sesionId, true);
   if (!reporte) {
     // Un link a una publicación que quitó un administrador dice eso, con el motivo, en vez de «no existe».
     const motivo = await motivoDeModeracion(id);
@@ -88,7 +88,7 @@ export async function obtenerReporte(id: number, sesionId: number | null = null)
 }
 
 export async function listarComentariosDeReporte(id: number, sesionId: number | null = null) {
-  const reporte = await repositorio.buscarReporte(id);
+  const reporte = await repositorio.buscarReporte(id, null, true);
   if (!reporte) throw reporteNoEncontrado();
   const [comentarios, numeros] = await Promise.all([
     repositorio.listarComentarios({ reporteId: id }),
@@ -98,7 +98,7 @@ export async function listarComentariosDeReporte(id: number, sesionId: number | 
 }
 
 export async function listarComentariosDeIncidente(id: number, sesionId: number | null = null) {
-  const incidente = await buscarVisible(id);
+  const incidente = await buscarVisible(id, true);
   const [comentarios, numeros] = await Promise.all([
     repositorio.listarComentarios({ principalId: incidente.id }),
     numerar(incidente.id),
@@ -207,7 +207,12 @@ export async function listarFeed(pedido: PedidoFeed, sesionId: number | null = n
   const filas = await repositorio.listarFeed(pedido, sesionId);
   const pagina = filas.slice(0, pedido.limite);
   const incidentes = [...new Set(pagina.map((fila) => fila.incidenteId))];
-  const numeros = new Map(await Promise.all(incidentes.map(async (id) => [id, await numerar(id)] as const)));
+  const [numeros, ultimos] = await Promise.all([
+    Promise.all(incidentes.map(async (id) => [id, await numerar(id)] as const)).then(
+      (pares) => new Map(pares),
+    ),
+    repositorio.ultimosComentarios(pagina.map((fila) => fila.id)),
+  ]);
   const ultima = pagina.at(-1);
   return {
     reportes: pagina.map(
@@ -221,6 +226,12 @@ export async function listarFeed(pedido: PedidoFeed, sesionId: number | null = n
         ...reporte
       }) => ({
         ...presentarReporte(numeros.get(reporte.incidenteId)!)(reporte),
+        // Los dos comentarios más recientes, como vista previa debajo de la publicación (como en Instagram).
+        comentariosRecientes: ultimos
+          .filter((comentario) => comentario.reporteId === reporte.id)
+          .map(({ reporteId: _reporte, ...comentario }) =>
+            presentarComentario(numeros.get(reporte.incidenteId)!, sesionId)(comentario),
+          ),
         categoria: { id: categoriaId, nombre: categoriaNombre },
         incidente: {
           id: reporte.incidenteId,

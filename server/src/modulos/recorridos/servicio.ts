@@ -60,6 +60,15 @@ export async function calcularRecorrido({ origen, destino, perfilId }: ConsultaR
   const costos = tramos.map((tramo) => ({ ...tramo, costo: costoDelTramo(tramo, reglas, parametros) }));
   const camino = await repositorio.caminoMasBarato(costos, nodoOrigen, nodoDestino);
   if (!camino) throw new ErrorApp(422, 'SIN_RECORRIDO', 'No hay un recorrido transitable');
+  const evitados = await incidentesEvitados(
+    tramos,
+    reglas,
+    parametros,
+    camino,
+    nodoOrigen,
+    nodoDestino,
+    perfilId,
+  );
 
   // El tiempo sale de los metros que se muestran: 200,1 m no tienen que dar un minuto más que 200 m.
   const distanciaMetros = Math.round(camino.distanciaMetros);
@@ -67,5 +76,34 @@ export async function calcularRecorrido({ origen, destino, perfilId }: ConsultaR
     distanciaMetros,
     minutosEstimados: minutosCaminando(distanciaMetros, parametros.velocidadMPorMin),
     geometria: camino.geometria,
+    evitados,
   };
+}
+
+/**
+ * Qué incidentes esquivó el recorrido: se calcula también el camino que haría sin tener en cuenta los incidentes,
+ * y los que obstruyen ese camino pero no el elegido son los que hizo dar la vuelta (un incendio en la cuadra, una
+ * obra). Así la app puede avisar «evitamos un incendio en Lanín 200».
+ */
+async function incidentesEvitados(
+  tramos: Awaited<ReturnType<typeof repositorio.tramosDelPerfil>>,
+  reglas: Awaited<ReturnType<typeof repositorio.leerReglasPerfil>>,
+  parametros: Awaited<ReturnType<typeof repositorio.leerParametros>>,
+  camino: repositorio.Camino,
+  origen: bigint,
+  destino: bigint,
+  perfilId: number,
+) {
+  const hayIncidentes = tramos.some((tramo) => tramo.incidentes.length > 0);
+  if (!hayIncidentes) return [];
+  const sinIncidentes = tramos.map((tramo) => ({
+    ...tramo,
+    costo: costoDelTramo({ ...tramo, incidentes: [] }, reglas, parametros),
+  }));
+  const directo = await repositorio.caminoMasBarato(sinIncidentes, origen, destino);
+  if (!directo) return [];
+  const usados = new Set(camino.tramoIds);
+  const esquivados = directo.tramoIds.filter((id) => !usados.has(id));
+  const incidentes = await repositorio.incidentesEnTramos(esquivados, perfilId);
+  return incidentes.map(({ intransitable: _intransitable, ...incidente }) => incidente);
 }

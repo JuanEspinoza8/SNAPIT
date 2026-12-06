@@ -1,5 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { EncabezadoPagina } from '../../compartido/componentes/EncabezadoPagina.js';
+import { IconoInicio } from '../../compartido/componentes/Iconos.js';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { Cargando } from '../../compartido/componentes/Cargando.js';
 import { BotonReportar } from '../../compartido/componentes/BotonReportar.js';
@@ -58,10 +60,12 @@ export function PaginaInicio() {
   return (
     <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,36rem)_1fr]">
       <section aria-label="Publicaciones de los vecinos" className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold">Inicio</h1>
-          <BotonReportar />
-        </div>
+        <EncabezadoPagina
+          icono={<IconoInicio className="h-6 w-6" />}
+          titulo="Feed"
+          descripcion="Lo que reportan los vecinos de Neuquén, con su foto y en qué estado está cada problema."
+          acciones={<BotonReportar />}
+        />
 
         {feed.isPending && <Cargando filas={6} />}
 
@@ -84,8 +88,13 @@ export function PaginaInicio() {
 
         {publicaciones.length > 0 && (
           <ol className="flex flex-col gap-6">
-            {publicaciones.map((publicacion) => (
-              <li key={publicacion.id}>
+            {publicaciones.map((publicacion, indice) => (
+              // Las primeras entran en cascada; las que llegan al bajar, enseguida.
+              <li
+                key={publicacion.id}
+                className="entra"
+                style={{ '--i': Math.min(indice, 5) } as CSSProperties}
+              >
                 <Publicacion publicacion={publicacion} alResaltar={setResaltado} />
               </li>
             ))}
