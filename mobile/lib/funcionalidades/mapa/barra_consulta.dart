@@ -105,11 +105,19 @@ class _BarraConsultaState extends ConsumerState<BarraConsulta> {
           children: [
             _campo(tema, conSesion),
             if (_interpretando) ...[
+              const SizedBox(height: Espacio.sm),
+              const LinearProgressIndicator(),
               const SizedBox(height: Espacio.xs),
+              // Con la IA tarda unos segundos: la línea sola no alcanza para
+              // saber que algo está pasando.
               Semantics(
                 liveRegion: true,
-                label: 'Interpretando tu pedido',
-                child: const LinearProgressIndicator(),
+                child: Text(
+                  'Entendiendo tu pedido…',
+                  style: tema.textTheme.bodyMedium?.copyWith(
+                    color: tema.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             ],
             if (conSesion &&

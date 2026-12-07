@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:snapit/compartido/mapa/capa_osm.dart';
+import 'package:snapit/compartido/tema/tema_app.dart';
 import 'package:snapit/funcionalidades/mapa/barra_consulta.dart';
 import 'package:snapit/funcionalidades/mapa/consulta_interpretada.dart';
 import 'package:snapit/funcionalidades/mapa/modelos.dart';
 import 'package:snapit/funcionalidades/principal/seccion.dart';
+import 'package:snapit/funcionalidades/recorrido/confirmar_recorrido.dart';
 import 'package:snapit/funcionalidades/recorrido/pedido_recorrido.dart';
 
 import '../../apoyo/app_de_prueba.dart';
@@ -90,6 +95,7 @@ Future<ProviderContainer> _abrirBarra(
     UncontrolledProviderScope(
       container: contenedor,
       child: MaterialApp(
+        theme: crearTema(),
         home: Scaffold(
           body: BarraConsulta(
             filtrosActuales: const FiltrosMapa(),
@@ -270,6 +276,9 @@ void main() {
     expect(find.text('Tu ubicación'), findsOneWidget);
     expect(find.text('Hospital Bouquet Roldán'), findsOneWidget);
     expect(find.text('Silla de ruedas'), findsOneWidget);
+    // «Acá» llegó sin coordenadas: el mapa de la hoja muestra solo el destino.
+    expect(find.byType(MapaDelPedido), findsOneWidget);
+    expect(find.byType(PinMapa), findsOneWidget);
 
     await tester.tap(find.text('Ver el recorrido'));
     await tester.pumpAndSettle();
@@ -277,6 +286,66 @@ void main() {
     expect(contenedor.read(seccionProvider), Seccion.recorrido);
     expect(contenedor.read(pedidoRecorridoProvider)?.registroIaId, 43);
     expect(find.text('Revisá el recorrido'), findsNothing);
+  });
+
+  testWidgets('con el origen y el destino ubicados, el mapa marca los dos', (
+    tester,
+  ) async {
+    final servidor = _servidorDeConsulta(
+      (_) async => await json(200, {
+        ..._respuestaRecorrido,
+        'origen': {
+          'nombre': 'Escuela Primaria N° 132',
+          'lat': -38.9604,
+          'lon': -68.0835,
+          'ubicacionActual': false,
+          'enZona': true,
+        },
+      }),
+    );
+    await _abrirBarra(tester, servidor, (_) {});
+
+    await _preguntar(tester, 'De la escuela 132 al hospital');
+
+    expect(find.byType(MapaDelPedido), findsOneWidget);
+    expect(find.byType(PinMapa), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Mapa con el origen y el destino'), findsOne);
+  });
+
+  testWidgets('sin ningún punto ubicado la hoja no muestra mapa', (
+    tester,
+  ) async {
+    final servidor = _servidorDeConsulta(
+      (_) async => await json(200, {..._respuestaRecorrido, 'destino': null}),
+    );
+    await _abrirBarra(tester, servidor, (_) {});
+
+    await _preguntar(tester, 'Quiero ir caminando');
+
+    expect(find.text('Revisá el recorrido'), findsOneWidget);
+    expect(find.byType(MapaDelPedido), findsNothing);
+  });
+
+  testWidgets('mientras interpreta dice que está entendiendo el pedido', (
+    tester,
+  ) async {
+    final respuesta = Completer<ResponseBody>();
+    final servidor = _servidorDeConsulta((_) => respuesta.future);
+    await _abrirBarra(tester, servidor, (_) {});
+
+    await tester.enterText(find.byType(TextField), '¿Cómo llego al hospital?');
+    await tester.tap(find.byTooltip('Buscar'));
+    // La barra de progreso no termina nunca: pumpAndSettle no sirve acá.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Entendiendo tu pedido…'), findsOneWidget);
+
+    respuesta.complete(await json(200, _respuestaRecorrido));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Entendiendo tu pedido…'), findsNothing);
+    expect(find.text('Revisá el recorrido'), findsOneWidget);
   });
 
   testWidgets('cancelar el recorrido no cambia de sección', (tester) async {

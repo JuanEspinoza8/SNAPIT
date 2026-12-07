@@ -733,16 +733,32 @@ class _ErrorRecorrido extends StatelessWidget {
 }
 
 /// Cómo se entendió el pedido hecho con palabras, arriba del panel: así se
-/// ve de dónde salieron el origen, el destino y el perfil.
-class _PedidoConPalabras extends StatelessWidget {
+/// ve de dónde salieron el origen, el destino y el perfil. Ocupa dos
+/// renglones para no achicar el mapa; si es más largo, se toca para leerlo.
+class _PedidoConPalabras extends StatefulWidget {
   const _PedidoConPalabras({required this.texto, required this.alCerrar});
 
   final String texto;
   final VoidCallback alCerrar;
 
   @override
+  State<_PedidoConPalabras> createState() => _PedidoConPalabrasState();
+}
+
+class _PedidoConPalabrasState extends State<_PedidoConPalabras> {
+  static const _renglones = 2;
+  var _completo = false;
+
+  @override
+  void didUpdateWidget(_PedidoConPalabras anterior) {
+    super.didUpdateWidget(anterior);
+    if (anterior.texto != widget.texto) _completo = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    final estilo = tema.textTheme.bodyMedium;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: tema.colorScheme.surfaceContainerLow,
@@ -755,15 +771,47 @@ class _PedidoConPalabras extends StatelessWidget {
             const Icon(Icons.record_voice_over_outlined),
             const SizedBox(width: Espacio.md),
             Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(texto, style: tema.textTheme.bodyMedium),
+              child: LayoutBuilder(
+                builder: (context, limites) {
+                  final medida = TextPainter(
+                    text: TextSpan(text: widget.texto, style: estilo),
+                    maxLines: _renglones,
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                  )..layout(maxWidth: limites.maxWidth);
+                  final largo = medida.didExceedMaxLines;
+                  medida.dispose();
+
+                  final texto = Text(
+                    widget.texto,
+                    style: estilo,
+                    maxLines: _completo ? null : _renglones,
+                    overflow: _completo ? null : TextOverflow.ellipsis,
+                  );
+                  if (!largo) {
+                    return Semantics(liveRegion: true, child: texto);
+                  }
+                  return Semantics(
+                    liveRegion: true,
+                    button: true,
+                    hint: _completo ? 'Mostrar menos' : 'Mostrar completo',
+                    child: InkWell(
+                      onTap: () => setState(() => _completo = !_completo),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: Espacio.sm,
+                        ),
+                        child: texto,
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
             IconButton(
               tooltip: 'Ocultar',
               icon: const Icon(Icons.close),
-              onPressed: alCerrar,
+              onPressed: widget.alCerrar,
             ),
           ],
         ),

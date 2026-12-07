@@ -389,6 +389,13 @@ void main() {
       expect(find.text('Bastón o andador'), findsOneWidget);
       expect(find.byType(PolylineLayer), findsOneWidget);
 
+      // El cartel ocupa dos renglones para no achicar el mapa; tocándolo se
+      // lee entero.
+      Text cartel() => tester.widget<Text>(find.text(_descripcionPedido));
+      expect(cartel().maxLines, 2);
+      await tocar(tester, find.text(_descripcionPedido));
+      expect(cartel().maxLines, isNull);
+
       await tocar(tester, find.byTooltip('Ocultar'));
       expect(find.text(_descripcionPedido), findsNothing);
     },
