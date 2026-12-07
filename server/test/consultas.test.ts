@@ -7,8 +7,13 @@ import { prisma } from '../src/compartido/prisma.js';
 import { crearTokenAcceso } from '../src/modulos/auth/tokens.js';
 import { hoyEnArgentina } from '../src/modulos/consultas/calculo.js';
 import { interpretar } from '../src/modulos/consultas/servicio.js';
+import { nominatim } from '../src/modulos/geocodificacion/nominatim.js';
 import { crearServicioIa, servicioIa } from '../src/modulos/ia/servicio.js';
 import { crearOrganismoDePrueba, crearUsuario } from './apoyo.js';
+
+// Nominatim simulado: buscar un lugar que no está cargado no sale a la red.
+vi.mock('../src/modulos/geocodificacion/nominatim.js', () => ({ nominatim: { buscar: vi.fn() } }));
+const buscar = vi.mocked(nominatim.buscar);
 
 // La API de Claude simulada: ningún test sale a la red ni gasta.
 const fetchSimulado = vi.fn<typeof fetch>();
@@ -42,30 +47,66 @@ const textoEnviado = () =>
   pedidoEnviado().messages[0].content.find((bloque: { type: string }) => bloque.type === 'text')
     .text as string;
 
-/** Una propuesta de la IA sin filtros, salvo lo que se pise. */
+/** Una propuesta de la IA para el mapa sin filtros, salvo lo que se pise. */
 const propuesta = (datos: Record<string, unknown> = {}) => ({
-  entendida: true,
+  intencion: 'MAPA',
   categoria: null,
   estado: null,
   barrio: null,
   desde: null,
   hasta: null,
+  cercaDe: null,
+  origen: null,
+  destino: null,
+  perfil: null,
   ...datos,
 });
+
+/** Una propuesta de la IA para un recorrido, salvo lo que se pise. */
+const recorrido = (datos: Record<string, unknown> = {}) =>
+  propuesta({
+    intencion: 'RECORRIDO',
+    origen: { tipo: 'UBICACION_ACTUAL', texto: null, clase: null },
+    ...datos,
+  });
+const porNombre = (texto: string) => ({ tipo: 'NOMBRE', texto, clase: null });
+const cercano = (clase: string) => ({ tipo: 'CERCANO', texto: null, clase });
 
 // Un sufijo propio: la base de tests es compartida y puede tener otros barrios y categorías.
 const s = randomUUID().slice(0, 8);
 const BARRIO = `Área Centro Este ${s}`;
 
+// Una zona piloto propia, lejos de todo lo que usan los otros tests, con dos lugares adentro y uno afuera.
+const ZONA = `Zona de consultas ${s}`;
+const ESCUELA = { nombre: `Escuela Especial N° 6 ${s}`, tipo: 'ESCUELA', lat: 10.002, lon: 10.002 };
+const HOSPITAL = { nombre: `Hospital Bouquet ${s}`, tipo: 'CENTRO_SALUD', lat: 10.008, lon: 10.008 };
+const HOSPITAL_LEJANO = { nombre: `Hospital Lejano ${s}`, tipo: 'CENTRO_SALUD', lat: 10.05, lon: 10.05 };
+// Dentro de la zona, al lado de la escuela.
+const AQUI = { lat: 10.0021, lon: 10.0021 };
+
 let organismo: Organismo;
 let area: Area;
 let categoria: Categoria;
 let incidenteId: number;
+let perfil: { id: number; nombre: string };
 let vecino: Usuario;
 let token: string;
 const usuarios: number[] = [];
 
 beforeAll(async () => {
+  await prisma.$executeRaw`
+    INSERT INTO zona_piloto (nombre, geometria)
+    VALUES (${ZONA}, ST_GeomFromText('POLYGON((10 10, 10.01 10, 10.01 10.01, 10 10.01, 10 10))', 4326)::geography)`;
+  for (const lugar of [ESCUELA, HOSPITAL, HOSPITAL_LEJANO]) {
+    await prisma.$executeRaw`
+      INSERT INTO punto_interes (tipo, nombre, ubicacion)
+      VALUES (${lugar.tipo}::tipo_punto_interes, ${lugar.nombre},
+              ST_SetSRID(ST_MakePoint(${lugar.lon}, ${lugar.lat}), 4326)::geography)`;
+  }
+  perfil = await prisma.perfilMovilidad.create({
+    data: { nombre: `Coche de bebé ${s}`, descripcion: 'Necesita veredas parejas' },
+    select: { id: true, nombre: true },
+  });
   ({ organismo, area, categoria } = await crearOrganismoDePrueba());
   categoria = await prisma.categoria.update({
     where: { id: categoria.id },
@@ -87,6 +128,9 @@ afterAll(async () => {
   await prisma.categoria.delete({ where: { id: categoria.id } });
   await prisma.area.delete({ where: { id: area.id } });
   await prisma.organismo.delete({ where: { id: organismo.id } });
+  await prisma.perfilMovilidad.delete({ where: { id: perfil.id } });
+  await prisma.puntoInteres.deleteMany({ where: { nombre: { endsWith: s } } });
+  await prisma.$executeRaw`DELETE FROM zona_piloto WHERE nombre = ${ZONA}`;
 });
 
 beforeEach(async () => {
@@ -94,6 +138,7 @@ beforeEach(async () => {
   usuarios.push(vecino.id);
   token = crearTokenAcceso(vecino);
   fetchSimulado.mockReset();
+  buscar.mockReset();
   vi.spyOn(servicioIa, 'consultar').mockImplementation(servicioSimulado().consultar);
 });
 
@@ -118,7 +163,9 @@ describe('POST /api/consultas/interpretar', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
+      tipo: 'MAPA',
       filtros: { categoriaId: categoria.id, estado: null, desde: inicioDeMes, hasta: hoy, barrio: BARRIO },
+      centro: null,
       descripcion: expect.stringMatching(
         new RegExp(`^Entendí: categoría ${categoria.nombre}, barrio ${BARRIO}, `),
       ),
@@ -258,7 +305,9 @@ describe('POST /api/consultas/interpretar', () => {
     });
 
     it('un texto sin sentido responde 422 y la llamada queda registrada', async () => {
-      fetchSimulado.mockResolvedValueOnce(responder(propuesta({ entendida: false, categoria: 'asdf' })));
+      fetchSimulado.mockResolvedValueOnce(
+        responder(propuesta({ intencion: 'NO_ENTENDIDA', categoria: 'asdf' })),
+      );
 
       const res = await preguntar({ texto: 'asdfg qwerty' });
 
@@ -272,7 +321,7 @@ describe('POST /api/consultas/interpretar', () => {
     });
 
     it('si la IA responde algo con otra forma, 422 y el fallo queda registrado', async () => {
-      fetchSimulado.mockResolvedValueOnce(responder({ entendida: 'sí', filtros: {} }));
+      fetchSimulado.mockResolvedValueOnce(responder({ intencion: 'BUSCAR', filtros: {} }));
 
       const res = await preguntar({ texto: '¿Qué pozos hay?' });
 
@@ -338,5 +387,235 @@ describe('POST /api/consultas/interpretar', () => {
 
       expect(res.status).toBe(200);
     });
+  });
+});
+
+describe('POST /api/consultas/interpretar: recorridos', () => {
+  const aquiEnLaRespuesta = { nombre: 'Tu ubicación', ...AQUI, ubicacionActual: true, enZona: true };
+  const lugar = ({ nombre, lat, lon }: typeof ESCUELA, enZona = true) => ({
+    nombre,
+    lat: expect.closeTo(lat, 6),
+    lon: expect.closeTo(lon, 6),
+    ubicacionActual: false,
+    enZona,
+  });
+
+  it('«Llevame en cochecito de acá a la Escuela Especial 6» ubica los dos puntos y el perfil', async () => {
+    fetchSimulado.mockResolvedValueOnce(
+      responder(
+        recorrido({ destino: porNombre(`escuela especial 6 ${s}`), perfil: perfil.nombre.toUpperCase() }),
+      ),
+    );
+
+    const res = await preguntar({
+      texto: 'Llevame en cochecito de acá a la Escuela Especial 6',
+      ubicacion: AQUI,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      tipo: 'RECORRIDO',
+      origen: aquiEnLaRespuesta,
+      destino: lugar(ESCUELA),
+      perfil,
+      descripcion: `Entendí: un recorrido a pie desde tu ubicación hasta ${ESCUELA.nombre}, para ${perfil.nombre.toLowerCase()}.`,
+      registroIaId: expect.any(Number),
+    });
+    expect(buscar).not.toHaveBeenCalled();
+  });
+
+  it('le manda a la IA los perfiles y los lugares de la zona piloto, pero no la ubicación', async () => {
+    fetchSimulado.mockResolvedValueOnce(responder(recorrido()));
+
+    await preguntar({ texto: '¿Cómo llego?', ubicacion: AQUI });
+
+    const texto = textoEnviado();
+    expect(texto).toContain(`- ${perfil.nombre}: Necesita veredas parejas`);
+    expect(texto).toContain(`- ${ESCUELA.nombre}: ESCUELA`);
+    expect(texto).toContain(`- ${HOSPITAL.nombre}: CENTRO_SALUD`);
+    expect(texto).not.toContain(HOSPITAL_LEJANO.nombre);
+    expect(texto).not.toContain(String(AQUI.lat));
+  });
+
+  it('«el hospital más cercano» es el más cercano a la persona', async () => {
+    fetchSimulado.mockResolvedValueOnce(responder(recorrido({ destino: cercano('CENTRO_SALUD') })));
+
+    const res = await preguntar({ texto: 'Necesito ir al hospital más cercano', ubicacion: AQUI });
+
+    expect(res.body.destino).toEqual(lugar(HOSPITAL));
+  });
+
+  it('«el más cercano» del destino se busca cerca del origen, aunque el origen se nombre después', async () => {
+    fetchSimulado.mockResolvedValueOnce(
+      responder(recorrido({ origen: cercano('ESCUELA'), destino: porNombre(HOSPITAL_LEJANO.nombre) })),
+    );
+
+    const res = await preguntar({ texto: 'De la escuela más cercana al hospital lejano' });
+
+    expect(res.body.origen).toEqual(lugar(ESCUELA));
+    expect(res.body.destino).toEqual(lugar(HOSPITAL_LEJANO, false));
+    expect(res.body.descripcion).toContain(
+      `${HOSPITAL_LEJANO.nombre} queda fuera de la zona piloto: los recorridos se calculan solo dentro de ella.`,
+    );
+  });
+
+  it('sin la ubicación del teléfono, el origen queda sin coordenadas para que la app la pida', async () => {
+    fetchSimulado.mockResolvedValueOnce(responder(recorrido({ destino: porNombre(ESCUELA.nombre) })));
+
+    const res = await preguntar({ texto: 'Quiero ir a la escuela especial 6' });
+
+    expect(res.body.origen).toEqual({
+      nombre: 'Tu ubicación',
+      lat: null,
+      lon: null,
+      ubicacionActual: true,
+      enZona: null,
+    });
+    expect(res.body.perfil).toBeNull();
+    expect(res.body.descripcion).toBe(
+      `Entendí: un recorrido a pie desde tu ubicación hasta ${ESCUELA.nombre}.`,
+    );
+  });
+
+  it('si no dice cómo se mueve, usa el perfil de la persona y lo aclara', async () => {
+    await prisma.usuario.update({ where: { id: vecino.id }, data: { perfilMovilidadId: perfil.id } });
+    fetchSimulado.mockResolvedValueOnce(responder(recorrido({ destino: porNombre(ESCUELA.nombre) })));
+
+    const res = await preguntar({ texto: '¿Cómo llego a la escuela especial 6?', ubicacion: AQUI });
+
+    expect(res.body.perfil).toEqual(perfil);
+    expect(res.body.descripcion).toContain(`con tu perfil de movilidad (${perfil.nombre.toLowerCase()})`);
+  });
+
+  it('un perfil que no existe se descarta con aviso y se usa el de la persona', async () => {
+    await prisma.usuario.update({ where: { id: vecino.id }, data: { perfilMovilidadId: perfil.id } });
+    fetchSimulado.mockResolvedValueOnce(
+      responder(recorrido({ destino: porNombre(ESCUELA.nombre), perfil: 'Monopatín' })),
+    );
+
+    const res = await preguntar({ texto: 'Voy en monopatín a la escuela', ubicacion: AQUI });
+
+    expect(res.body.perfil).toEqual(perfil);
+    expect(res.body.descripcion).toContain('No hay un perfil «Monopatín»: elegilo en la pantalla.');
+  });
+
+  it('un lugar que no está cargado se busca en Nominatim', async () => {
+    buscar.mockResolvedValueOnce([
+      {
+        lat: -38.9516,
+        lon: -68.0591,
+        name: 'Plaza San Martín',
+        address: { road: 'Avenida Argentina', suburb: 'Área Centro Este', city: 'Neuquén' },
+      },
+    ]);
+    fetchSimulado.mockResolvedValueOnce(responder(recorrido({ destino: porNombre('Plaza San Martín') })));
+
+    const res = await preguntar({ texto: 'Quiero ir a la plaza San Martín', ubicacion: AQUI });
+
+    expect(buscar).toHaveBeenCalledWith('Plaza San Martín', expect.any(Object));
+    expect(res.body.destino).toEqual({
+      nombre: expect.stringMatching(/^Plaza San Martín, /),
+      lat: -38.9516,
+      lon: -68.0591,
+      ubicacionActual: false,
+      enZona: expect.any(Boolean),
+    });
+  });
+
+  it('si no encuentra el destino, lo avisa y deja que se elija en la pantalla', async () => {
+    buscar.mockResolvedValueOnce([]);
+    fetchSimulado.mockResolvedValueOnce(responder(recorrido({ destino: porNombre('mi casa') })));
+
+    const res = await preguntar({ texto: 'Llevame a mi casa', ubicacion: AQUI });
+
+    expect(res.status).toBe(200);
+    expect(res.body.destino).toBeNull();
+    expect(res.body.descripcion).toBe(
+      'Entendí: un recorrido a pie desde tu ubicación. No encontramos «mi casa» en Neuquén. Elegí el destino en la pantalla.',
+    );
+  });
+
+  it('si Nominatim falla, sigue sin ese punto y lo avisa', async () => {
+    buscar.mockRejectedValueOnce(new Error('timeout'));
+    fetchSimulado.mockResolvedValueOnce(responder(recorrido({ destino: porNombre('Saavedra 500') })));
+
+    const res = await preguntar({ texto: 'Quiero ir a Saavedra 500', ubicacion: AQUI });
+
+    expect(res.status).toBe(200);
+    expect(res.body.destino).toBeNull();
+    expect(res.body.descripcion).toContain('No pudimos buscar «Saavedra 500» en el mapa en este momento.');
+  });
+
+  it('sin destino, avisa que falta', async () => {
+    fetchSimulado.mockResolvedValueOnce(responder(recorrido()));
+
+    const res = await preguntar({ texto: 'Quiero caminar', ubicacion: AQUI });
+
+    expect(res.body.destino).toBeNull();
+    expect(res.body.descripcion).toBe(
+      'Entendí: un recorrido a pie desde tu ubicación. Falta a dónde vas: elegilo en la pantalla.',
+    );
+  });
+
+  it('avisa si el origen y el destino son el mismo lugar', async () => {
+    fetchSimulado.mockResolvedValueOnce(
+      responder(recorrido({ origen: porNombre(ESCUELA.nombre), destino: porNombre(ESCUELA.nombre) })),
+    );
+
+    const res = await preguntar({ texto: 'De la escuela 6 a la escuela 6' });
+
+    expect(res.body.descripcion).toContain('El origen y el destino son el mismo lugar.');
+  });
+});
+
+describe('POST /api/consultas/interpretar: lugares en el mapa', () => {
+  it('«¿Qué pozos hay cerca del hospital?» filtra y centra el mapa en el hospital', async () => {
+    fetchSimulado.mockResolvedValueOnce(
+      responder(propuesta({ categoria: categoria.nombre, cercaDe: porNombre(`hospital bouquet ${s}`) })),
+    );
+
+    const res = await preguntar({ texto: '¿Qué pozos hay cerca del hospital?' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      tipo: 'MAPA',
+      filtros: { categoriaId: categoria.id },
+      centro: { nombre: HOSPITAL.nombre, ubicacionActual: false, enZona: true },
+      descripcion: `Entendí: categoría ${categoria.nombre}, cerca de ${HOSPITAL.nombre}.`,
+    });
+  });
+
+  it('«¿Hay algo cerca mío?» centra en la ubicación del teléfono', async () => {
+    fetchSimulado.mockResolvedValueOnce(
+      responder(propuesta({ cercaDe: { tipo: 'UBICACION_ACTUAL', texto: null, clase: null } })),
+    );
+
+    const res = await preguntar({ texto: '¿Hay algo cerca mío?', ubicacion: AQUI });
+
+    expect(res.body.centro).toEqual({ nombre: 'Tu ubicación', ...AQUI, ubicacionActual: true, enZona: true });
+    expect(res.body.descripcion).toBe('Entendí: cerca de tu ubicación.');
+  });
+
+  it('un lugar que no se encuentra no centra el mapa y lo avisa', async () => {
+    buscar.mockResolvedValueOnce([]);
+    fetchSimulado.mockResolvedValueOnce(responder(propuesta({ cercaDe: porNombre('Narnia') })));
+
+    const res = await preguntar({ texto: '¿Qué hay en Narnia?' });
+
+    expect(res.body.centro).toBeNull();
+    expect(res.body.descripcion).toBe(
+      'Entendí: todos los problemas del mapa. No encontramos «Narnia» en Neuquén. No se centra el mapa.',
+    );
+  });
+
+  it.each([
+    [{ texto: 'hola', ubicacion: { lat: 120, lon: 0 } }, 'ubicacion.lat'],
+    [{ texto: 'hola', ubicacion: { lat: 0, lon: 'oeste' } }, 'ubicacion.lon'],
+  ])('una ubicación inválida responde 400 sin llamar a la IA (%#)', async (cuerpo, campo) => {
+    const res = await preguntar(cuerpo);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.detalles.map((detalle: { campo: string }) => detalle.campo)).toEqual([campo]);
+    expect(fetchSimulado).not.toHaveBeenCalled();
   });
 });

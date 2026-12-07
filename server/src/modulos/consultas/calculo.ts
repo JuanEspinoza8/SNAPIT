@@ -140,18 +140,142 @@ function describirPeriodo(desde: string | null, hasta: string | null) {
   return null;
 }
 
-/** Cómo se entendió la pregunta, con los filtros ya validados, seguido de lo que se descartó. */
-export function describir({ filtros, categoriaNombre, avisos }: Interpretacion) {
+/**
+ * Cómo se entendió la pregunta, con los filtros ya validados, seguido de lo que se descartó. `cercaDe` es el
+ * lugar donde se centra el mapa, ya ubicado.
+ */
+export function describir(
+  { filtros, categoriaNombre, avisos }: Interpretacion,
+  cercaDe: string | null = null,
+) {
   const partes = [
     categoriaNombre && `categoría ${categoriaNombre}`,
     filtros.estado && `estado ${ETIQUETAS_ESTADO[filtros.estado]}`,
     filtros.barrio && `barrio ${filtros.barrio}`,
+    cercaDe && `cerca de ${cercaDe}`,
     describirPeriodo(filtros.desde, filtros.hasta),
   ].filter(Boolean);
 
   const entendido =
     partes.length > 0 ? `Entendí: ${partes.join(', ')}.` : 'Entendí: todos los problemas del mapa.';
   return [entendido, ...avisos].join(' ');
+}
+
+// Artículos y marcas de número: «la Escuela N° 132» y «escuela 132» son el mismo lugar.
+const RELLENO = new Set([
+  'el',
+  'la',
+  'los',
+  'las',
+  'de',
+  'del',
+  'al',
+  'a',
+  'y',
+  'en',
+  'n',
+  'nro',
+  'numero',
+  'num',
+]);
+
+/** Las palabras que identifican un lugar: sin tildes, signos, artículos ni marcas de número. */
+export function palabrasDelLugar(texto: string) {
+  return normalizar(texto)
+    .split(/[^a-z0-9]+/)
+    .filter((palabra) => palabra !== '' && !RELLENO.has(palabra));
+}
+
+/** Si el nombre tiene todas las palabras que se pidieron, en cualquier orden. */
+export function coincideLugar(pedido: string, nombre: string) {
+  const pedidas = palabrasDelLugar(pedido);
+  if (pedidas.length === 0) return false;
+  const delNombre = new Set(palabrasDelLugar(nombre));
+  return pedidas.every((palabra) => delNombre.has(palabra));
+}
+
+/**
+ * De los lugares conocidos, ya ordenados por preferencia, el que corresponde a lo que se pidió: primero uno con
+ * el mismo nombre y, si no hay, el primero que tiene todas las palabras pedidas.
+ */
+export function elegirLugarConocido<T extends { nombre: string }>(pedido: string, lugares: T[]) {
+  const buscado = normalizar(pedido);
+  return (
+    lugares.find((lugar) => normalizar(lugar.nombre) === buscado) ??
+    lugares.find((lugar) => coincideLugar(pedido, lugar.nombre))
+  );
+}
+
+/** Cómo se muestra un punto de interés. En OSM las paradas suelen llamarse como la calle («Anaya»). */
+export function nombreDelLugar({ nombre, tipo }: { nombre: string; tipo: string }) {
+  if (tipo !== 'PARADA_TRANSPORTE' || normalizar(nombre).includes('parada')) return nombre;
+  return `Parada ${nombre}`;
+}
+
+/** El de la lista con ese nombre, sin mirar mayúsculas ni tildes. */
+export function buscarPorNombre<T extends { nombre: string }>(lista: T[], pedido: string | null) {
+  const texto = pedido?.trim();
+  if (!texto) return undefined;
+  return lista.find((opcion) => normalizar(opcion.nombre) === normalizar(texto));
+}
+
+/** Un punto del recorrido ya ubicado. Sin coordenadas solo si es la ubicación actual y la app no la mandó. */
+export interface PuntoRecorrido {
+  nombre: string;
+  lat: number | null;
+  lon: number | null;
+  ubicacionActual: boolean;
+  /** Si queda dentro de una zona piloto activa; null si todavía no se sabe dónde está. */
+  enZona: boolean | null;
+}
+
+const nombreDelPunto = (punto: PuntoRecorrido) => (punto.ubicacionActual ? 'tu ubicación' : punto.nombre);
+
+/** Si los dos puntos están en el mismo lugar (a menos de un metro, más o menos). */
+export function mismoLugar(a: PuntoRecorrido | null, b: PuntoRecorrido | null) {
+  if (a?.lat == null || a.lon == null || b?.lat == null || b.lon == null) return false;
+  return Math.abs(a.lat - b.lat) < 0.00001 && Math.abs(a.lon - b.lon) < 0.00001;
+}
+
+/** Lo que no se va a poder calcular tal como está, para que la persona lo corrija en la pantalla. */
+export function avisosDelRecorrido(origen: PuntoRecorrido | null, destino: PuntoRecorrido | null) {
+  const avisos: string[] = [];
+  for (const punto of [origen, destino]) {
+    if (punto?.enZona === false) {
+      avisos.push(
+        `${punto.ubicacionActual ? 'Tu ubicación' : punto.nombre} queda fuera de la zona piloto: los recorridos se calculan solo dentro de ella.`,
+      );
+    }
+  }
+  if (mismoLugar(origen, destino)) avisos.push('El origen y el destino son el mismo lugar.');
+  return avisos;
+}
+
+/** Cómo se entendió el pedido de recorrido, seguido de los avisos. */
+export function describirRecorrido({
+  origen,
+  destino,
+  perfil,
+  perfilDelUsuario,
+  avisos,
+}: {
+  origen: PuntoRecorrido | null;
+  destino: PuntoRecorrido | null;
+  perfil: { nombre: string } | null;
+  perfilDelUsuario: boolean;
+  avisos: string[];
+}) {
+  const partes = [
+    'Entendí: un recorrido a pie',
+    origen && ` desde ${nombreDelPunto(origen)}`,
+    destino && ` hasta ${nombreDelPunto(destino)}`,
+    perfil &&
+      (perfilDelUsuario
+        ? `, con tu perfil de movilidad (${perfil.nombre.toLowerCase()})`
+        : `, para ${perfil.nombre.toLowerCase()}`),
+    '.',
+  ].filter(Boolean);
+  return [partes.join(''), ...avisos].join(' ');
 }
 
 /** La fecha de hoy en Argentina (AAAA-MM-DD) y el día de la semana, para que la IA calcule los períodos. */
