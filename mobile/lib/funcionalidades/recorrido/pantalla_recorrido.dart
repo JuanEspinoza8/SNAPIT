@@ -10,12 +10,14 @@ import '../../compartido/red/error_api.dart';
 import '../../compartido/rutas/rutas_app.dart';
 import '../../compartido/sesion/sesion.dart';
 import '../../compartido/tema/tema_app.dart';
+import '../mapa/consulta_interpretada.dart';
 import '../mapa/iconos_categoria.dart';
 import '../mapa/mapa_incidentes.dart';
 import '../mapa/ubicacion.dart';
 import '../reportar/pantalla_elegir_punto.dart';
 import 'buscar_lugar.dart';
 import 'modelos.dart';
+import 'pedido_recorrido.dart';
 import 'repositorio_recorrido.dart';
 
 enum _Forma { ubicacion, mapa, direccion }
@@ -43,6 +45,49 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
 
   /// El último recorrido que se encuadró en el mapa.
   Recorrido? _encuadrado;
+
+  /// Cómo se entendió el pedido hecho con palabras, mientras siga a la vista.
+  String? _pedidoConPalabras;
+
+  @override
+  void initState() {
+    super.initState();
+    // La sección se arma recién la primera vez que se abre: si se abrió por
+    // un pedido con palabras, ese pedido ya está esperando.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(pedidoRecorridoProvider) case final pedido?) {
+        _cargarPedido(pedido);
+      }
+    });
+  }
+
+  /// Carga el origen, el destino y el perfil de un pedido hecho con palabras
+  /// (F15). Lo que falta se elige con los campos de siempre.
+  Future<void> _cargarPedido(RecorridoInterpretado pedido) async {
+    ref.read(pedidoRecorridoProvider.notifier).limpiar();
+    PuntoElegido? elegido(LugarConsultado? lugar) => switch (lugar?.punto) {
+      final punto? => PuntoElegido(punto, lugar!.etiqueta),
+      null => null,
+    };
+    setState(() {
+      _origen = elegido(pedido.origen);
+      _destino = elegido(pedido.destino);
+      if (pedido.perfilId case final id?) _perfilElegido = id;
+      _pedidoConPalabras = pedido.descripcion;
+      _avisoUbicacion = null;
+    });
+    // «Acá» sin coordenadas: se lee la ubicación del teléfono.
+    for (final esOrigen in [true, false]) {
+      final lugar = esOrigen ? pedido.origen : pedido.destino;
+      if (lugar == null || !lugar.ubicacionActual || lugar.punto != null) {
+        continue;
+      }
+      final aqui = await _ubicacionActual();
+      if (aqui == null || !mounted) return;
+      setState(() => esOrigen ? _origen = aqui : _destino = aqui);
+    }
+  }
 
   @override
   void dispose() {
@@ -177,6 +222,9 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
   @override
   Widget build(BuildContext context) {
     ref.listen(zonasPilotoProvider, (_, _) => _encuadrarZona());
+    ref.listen(pedidoRecorridoProvider, (_, pedido) {
+      if (pedido != null) _cargarPedido(pedido);
+    });
 
     final zonas = ref.watch(zonasPilotoProvider);
     final perfiles = ref.watch(perfilesProvider);
@@ -212,6 +260,11 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_pedidoConPalabras case final texto?)
+          _PedidoConPalabras(
+            texto: texto,
+            alCerrar: () => setState(() => _pedidoConPalabras = null),
+          ),
         _Panel(
           origen: _origen,
           destino: _destino,
@@ -675,6 +728,46 @@ class _ErrorRecorrido extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Cómo se entendió el pedido hecho con palabras, arriba del panel: así se
+/// ve de dónde salieron el origen, el destino y el perfil.
+class _PedidoConPalabras extends StatelessWidget {
+  const _PedidoConPalabras({required this.texto, required this.alCerrar});
+
+  final String texto;
+  final VoidCallback alCerrar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tema.colorScheme.surfaceContainerLow,
+        border: Border(bottom: BorderSide(color: tema.colorScheme.outline)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: Espacio.lg),
+        child: Row(
+          children: [
+            const Icon(Icons.record_voice_over_outlined),
+            const SizedBox(width: Espacio.md),
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(texto, style: tema.textTheme.bodyMedium),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Ocultar',
+              icon: const Icon(Icons.close),
+              onPressed: alCerrar,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
