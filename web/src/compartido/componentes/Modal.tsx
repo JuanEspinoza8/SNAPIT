@@ -4,6 +4,11 @@ interface Props {
   /** Si no se pasa, el contenido trae su propio encabezado y su botón para cerrar (por ejemplo, la ficha). */
   titulo?: string;
   ancho?: string;
+  /**
+   * Sin la tarjeta: el contenido flota sobre el fondo oscurecido (por ejemplo, un carrusel de fotos). El título
+   * no se muestra, pero nombra la ventana para los lectores de pantalla.
+   */
+  sinMarco?: boolean;
   alCerrar: () => void;
   children: ReactNode;
 }
@@ -12,7 +17,7 @@ interface Props {
  * Una ventana encima de la página, con el `<dialog>` del navegador: lleva el foco adentro, se cierra con Esc o
  * tocando afuera, y oscurece el fondo. Mientras está abierta, lo de abajo sigue actualizándose.
  */
-export function Modal({ titulo, ancho = 'max-w-3xl', alCerrar, children }: Props) {
+export function Modal({ titulo, ancho = 'max-w-3xl', sinMarco = false, alCerrar, children }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -37,10 +42,14 @@ export function Modal({ titulo, ancho = 'max-w-3xl', alCerrar, children }: Props
       onClick={(evento) => {
         if (evento.target === dialogo.current) alCerrar();
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${ancho} rounded-lg border border-borde bg-superficie p-0 text-texto shadow-md backdrop:bg-velo`}
+      className={
+        sinMarco
+          ? `m-auto w-[calc(100%-2rem)] ${ancho} overflow-visible bg-transparent p-0 text-sobre-velo backdrop:bg-velo backdrop:backdrop-blur-sm`
+          : `m-auto w-[calc(100%-2rem)] ${ancho} rounded-lg border border-borde bg-superficie p-0 text-texto shadow-md backdrop:bg-velo`
+      }
     >
-      <div className="max-h-[85dvh] overflow-y-auto p-5">
-        {titulo && (
+      <div className={sinMarco ? '' : 'max-h-[85dvh] overflow-y-auto p-5'}>
+        {titulo && !sinMarco && (
           <div className="mb-4 flex items-start justify-between gap-3">
             <h2 className="text-xl font-semibold text-texto">{titulo}</h2>
             <button

@@ -25,7 +25,8 @@
     "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.18.4",
     "recharts": "^3.11.1",
-    "supercluster": "^9.1.0"
+    "supercluster": "^9.1.0",
+    "swiper": "^14.4.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

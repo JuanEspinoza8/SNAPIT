@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { EncabezadoPagina } from '../../compartido/componentes/EncabezadoPagina.js';
 import { IconoMapa } from '../../compartido/componentes/Iconos.js';
@@ -10,14 +10,20 @@ import { parametroCerca, useRango } from '../../compartido/rango/Rango.js';
 import { useIncidentes } from './consultas.js';
 import { nombreDelDia } from './dias.js';
 import { ESTADOS } from './estados.js';
-import { FichaIncidente } from './FichaIncidente.js';
 import { FiltrosMapa } from './FiltrosMapa.js';
 import { ListaIncidentes } from './ListaIncidentes.js';
 import { MapaIncidentes, type Vista } from './MapaIncidentes.js';
 import type { EstadoNavegacionMapa, FiltrosMapa as Filtros, PuntoMapa, Rectangulo } from './tipos.js';
 
-/** Lo que se abre a la derecha del mapa: la ficha de un incidente o la lista de varios superpuestos. */
-type Seleccion = { tipo: 'ficha'; id: number } | { tipo: 'lista'; puntos: PuntoMapa[] } | null;
+// El carrusel trae Swiper: se baja recién la primera vez que alguien toca un punto.
+const ModalIncidente = lazy(() => import('./ModalIncidente.js').then((m) => ({ default: m.ModalIncidente })));
+
+/**
+ * Lo que se abre al tocar el mapa: el modal con las publicaciones del problema (desde el pin de una foto, parado
+ * en esa) o, a la derecha, la lista de varios incidentes superpuestos.
+ */
+type Seleccion =
+  { tipo: 'lista'; puntos: PuntoMapa[] } | { tipo: 'modal'; id: number; reporteId?: number } | null;
 
 /** Mapa público (F03): se ve sin iniciar sesión. */
 export function PaginaMapa() {
@@ -32,7 +38,11 @@ export function PaginaMapa() {
   const incidentes = useIncidentes(filtros, rectangulo, parametroCerca(rango));
 
   const alCambiarVista = useCallback((vista: Vista) => setRectangulo(vista.rectangulo), []);
-  const abrirFicha = useCallback((id: number) => setSeleccion({ tipo: 'ficha', id }), []);
+  const abrirModal = useCallback((id: number) => setSeleccion({ tipo: 'modal', id }), []);
+  const abrirEnReporte = useCallback(
+    (id: number, reporteId: number) => setSeleccion({ tipo: 'modal', id, reporteId }),
+    [],
+  );
   const abrirLista = useCallback((puntos: PuntoMapa[]) => setSeleccion({ tipo: 'lista', puntos }), []);
 
   return (
@@ -43,7 +53,7 @@ export function PaginaMapa() {
         descripcion={
           filtros.dia
             ? `Lo que se reportó el ${nombreDelDia(filtros.dia)}, aunque ya haya pasado. Lo que ya no está, más tenue.`
-            : 'Lo que está pasando en la ciudad, por estado. Tocá un punto para ver su ficha.'
+            : 'Lo que está pasando en la ciudad, por estado. Tocá un punto para ver sus fotos.'
         }
         acciones={<BotonReportar />}
       />
@@ -80,7 +90,8 @@ export function PaginaMapa() {
           <section aria-label="Referencias" className="tarjeta p-4 text-sm">
             <h2 className="mb-1 font-semibold text-texto">Referencias</h2>
             <p className="mb-3 text-texto-secundario">
-              Tocá un punto del mapa para ver qué problema es, en qué estado está y sus fotos.
+              Tocá un punto del mapa para ver las fotos de los vecinos; desde cada una, qué problema es y en
+              qué estado está.
             </p>
             {/* Los colores de cada estado están en los botones de los filtros. */}
             <ul className="flex flex-col gap-2">
@@ -113,8 +124,8 @@ export function PaginaMapa() {
           </section>
         </aside>
 
-        {/* El mapa ocupa todo el alto disponible. La ficha se abre flotando encima, a la derecha (en pantallas
-            chicas, debajo). */}
+        {/* El mapa ocupa todo el alto disponible. La lista de superpuestos se abre flotando encima, a la derecha
+            (en pantallas chicas, debajo); las fotos, en un modal. */}
         <div className="relative flex flex-col gap-4">
           <div className="tarjeta h-[calc(100dvh-12rem)] min-h-[28rem] overflow-hidden">
             <MapaIncidentes
@@ -122,22 +133,27 @@ export function PaginaMapa() {
               foco={foco}
               rango={rango}
               alCambiarVista={alCambiarVista}
-              alElegir={abrirFicha}
+              alElegir={abrirModal}
+              alElegirReporte={abrirEnReporte}
               alElegirVarios={abrirLista}
             />
           </div>
-          {seleccion && (
+          {seleccion?.tipo === 'modal' && (
+            <Suspense fallback={null}>
+              <ModalIncidente
+                id={seleccion.id}
+                reporteInicial={seleccion.reporteId}
+                alCerrar={() => setSeleccion(null)}
+              />
+            </Suspense>
+          )}
+          {seleccion?.tipo === 'lista' && (
             <div className="lg:absolute lg:right-3 lg:top-3 lg:z-[1100] lg:max-h-[calc(100%-1.5rem)] lg:w-80 lg:overflow-y-auto lg:rounded-lg lg:shadow-xl">
-              {seleccion.tipo === 'ficha' && (
-                <FichaIncidente id={seleccion.id} alCerrar={() => setSeleccion(null)} />
-              )}
-              {seleccion.tipo === 'lista' && (
-                <ListaIncidentes
-                  puntos={seleccion.puntos}
-                  alElegir={abrirFicha}
-                  alCerrar={() => setSeleccion(null)}
-                />
-              )}
+              <ListaIncidentes
+                puntos={seleccion.puntos}
+                alElegir={abrirModal}
+                alCerrar={() => setSeleccion(null)}
+              />
             </div>
           )}
         </div>

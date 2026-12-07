@@ -556,7 +556,8 @@ describe('la publicación: comentarios', () => {
     abrir();
 
     await userEvent.type(await screen.findByLabelText('Escribí un comentario'), '  Sigue ahí  ');
-    await userEvent.click(screen.getByRole('button', { name: 'Comentar' }));
+    // Al lado de la foto, la caja es de un renglón con «Publicar» al costado, como en una red social.
+    await userEvent.click(screen.getByRole('button', { name: 'Publicar' }));
 
     expect(await screen.findByText('Sigue ahí')).toBeInTheDocument();
     expect(recibidos).toEqual([{ metodo: 'POST', ruta: 'comentarios', cuerpo: { texto: 'Sigue ahí' } }]);
@@ -574,7 +575,7 @@ describe('la publicación: comentarios', () => {
     await userEvent.paste('a'.repeat(1001));
 
     expect(screen.getByText('1001/1000')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Comentar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Publicar' })).toBeDisabled();
   });
 
   it('edita su comentario y lo elimina con confirmación; los ajenos no se tocan', async () => {

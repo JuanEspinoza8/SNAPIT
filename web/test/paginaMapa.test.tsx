@@ -18,12 +18,14 @@ vi.mock('../src/funcionalidades/mapa/MapaIncidentes.js', () => ({
     alCambiarVista,
     alElegir,
     alElegirVarios,
+    alElegirReporte,
   }: {
     puntos: PuntoMapa[];
     foco: { lat: number; lon: number } | null;
     alCambiarVista: (vista: unknown) => void;
     alElegir: (id: number) => void;
     alElegirVarios: (puntos: PuntoMapa[]) => void;
+    alElegirReporte: (incidenteId: number, reporteId: number) => void;
   }) => {
     useEffect(() => {
       alCambiarVista({ rectangulo: { oeste: -68.1, sur: -38.97, este: -68.03, norte: -38.93 }, zoom: 14 });
@@ -38,6 +40,12 @@ vi.mock('../src/funcionalidades/mapa/MapaIncidentes.js', () => ({
             </button>
           </li>
         ))}
+        {/* El pin de la foto del vecino 2 en el incidente 3, como al acercar el mapa. */}
+        <li>
+          <button type="button" onClick={() => alElegirReporte(3, 2)}>
+            Pin de una foto
+          </button>
+        </li>
         {/* Como si todos estuvieran en el mismo lugar. */}
         <li>
           <button type="button" onClick={() => alElegirVarios(puntos)}>
@@ -68,6 +76,23 @@ const servidor = setupServer(
       categorias: [
         { id: 3, nombre: 'Cordón sin rampa' },
         { id: 4, nombre: 'Luminaria apagada' },
+      ],
+    }),
+  ),
+  // Las publicaciones de cualquier incidente: una sola foto, de un vecino.
+  http.get('*/api/social/incidentes/:id/reportes', ({ params }) =>
+    HttpResponse.json({
+      reportes: [
+        {
+          id: Number(params.id) * 100,
+          incidenteId: Number(params.id),
+          descripcion: 'La rampa está tapada',
+          creadoEn: '2026-10-01T12:00:00.000Z',
+          autor: { numero: 1, nombre: 'Vecino 1' },
+          fotos: [{ id: 7, url: '/api/fotos/7' }],
+          cantidadMeGusta: 0,
+          cantidadComentarios: 0,
+        },
       ],
     }),
   ),
@@ -169,7 +194,7 @@ describe('mapa público', () => {
     expect(screen.getByLabelText('Desde')).toBeEnabled();
   });
 
-  it('la ficha de algo que ya pasó lo avisa', async () => {
+  it('lo que ya pasó lo avisa', async () => {
     servidor.use(
       http.get('*/api/incidentes/2', () =>
         HttpResponse.json({
@@ -187,8 +212,8 @@ describe('mapa público', () => {
 
     await usuario.click(await screen.findByRole('button', { name: 'Punto 2' }));
 
-    const ficha = await screen.findByRole('complementary', { name: 'Ficha del incidente' });
-    expect(await within(ficha).findByText('Esto ya pasó.')).toBeInTheDocument();
+    const modal = await screen.findByRole('dialog', { name: 'Cordón sin rampa' });
+    expect(await within(modal).findByText('Esto ya pasó.')).toBeInTheDocument();
   });
 
   it('limpiar los filtros vuelve a mostrar todo', async () => {
@@ -203,31 +228,83 @@ describe('mapa público', () => {
     expect(await screen.findByText('2 incidentes en esta zona')).toBeInTheDocument();
   });
 
-  it('al tocar un punto abre la ficha con el estado escrito, los vecinos y las fotos', async () => {
+  it('al tocar un punto abre el modal con la foto del vecino, que lleva a su publicación', async () => {
     const usuario = userEvent.setup();
     renderRuta('/mapa', <PaginaMapa />);
 
     await usuario.click(await screen.findByRole('button', { name: 'Punto 1' }));
 
-    const ficha = await screen.findByRole('complementary', { name: 'Ficha del incidente' });
-    expect(await within(ficha).findByRole('heading', { name: 'Cordón sin rampa' })).toBeInTheDocument();
-    expect(within(ficha).getByText('En revisión')).toBeInTheDocument();
-    expect(within(ficha).getByText('2')).toBeInTheDocument();
-    expect(within(ficha).getByText('1 de octubre de 2026')).toBeInTheDocument();
-    // El panel es un resumen: la ficha completa es el detalle.
-    expect(within(ficha).getByRole('link', { name: 'Ver detalle' })).toHaveAttribute('href', '/incidente/1');
-    const fotos = within(ficha).getAllByRole('img');
+    // La ventana se llama como el problema; adentro, solo la foto con su descripción.
+    const modal = await screen.findByRole('dialog', { name: 'Cordón sin rampa' });
+    const publicacion = await within(modal).findByRole('link', { name: /Ver la publicación de Vecino 1/ });
+    expect(publicacion).toHaveAttribute('href', '/reporte/100');
+    expect(within(modal).getByText('La rampa está tapada')).toBeInTheDocument();
     // En los tests la API es http://localhost:3000/api (vite.config.ts); en el navegador, /api.
-    expect(fotos.map((foto) => foto.getAttribute('src'))).toEqual([
-      'http://localhost:3000/api/fotos/7',
-      'http://localhost:3000/api/fotos/8',
-    ]);
+    expect(publicacion.querySelector('img')).toHaveAttribute('src', 'http://localhost:3000/api/fotos/7');
 
-    await usuario.click(within(ficha).getByRole('button', { name: 'Cerrar la ficha' }));
-    expect(screen.queryByRole('complementary', { name: 'Ficha del incidente' })).not.toBeInTheDocument();
+    await usuario.click(within(modal).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('si varios incidentes están en el mismo lugar, muestra la lista y deja abrir cada ficha', async () => {
+  it('en una zona roja el modal muestra las publicaciones de cada vecino, y desde un pin arranca en la suya', async () => {
+    const usuario = userEvent.setup();
+    const incendio = { ...punto(3, 'DERIVADO'), categoriaNombre: 'Incendio', cantidadReportes: 3 };
+    const reporte = (id: number, minuto: string) => ({
+      id,
+      incidenteId: 3,
+      descripcion: `Humo visto por el vecino ${id}`,
+      creadoEn: `2026-10-01T12:${minuto}:00.000Z`,
+      autor: { numero: id, nombre: `Vecino ${id}` },
+      fotos: [{ id: id * 10, url: `/api/fotos/${id * 10}` }],
+      cantidadMeGusta: 2,
+      cantidadComentarios: 1,
+    });
+    servidor.use(
+      http.get('*/api/incidentes', () =>
+        HttpResponse.json({ incidentes: [punto(1, 'REGISTRADO'), incendio] }),
+      ),
+      http.get('*/api/incidentes/3', () =>
+        HttpResponse.json({
+          ...incendio,
+          categoria: { id: 9, nombre: 'Incendio' },
+          cantidadVecinos: 3,
+          direccion: 'Padre Mascardi 51',
+          fotos: [],
+          derivadoA: { id: 5, nombre: 'Defensa Civil' },
+        }),
+      ),
+      http.get('*/api/social/incidentes/3/reportes', () =>
+        HttpResponse.json({ reportes: [reporte(1, '00'), reporte(2, '10'), reporte(3, '20')] }),
+      ),
+    );
+    renderRuta('/mapa', <PaginaMapa />);
+
+    await usuario.click(await screen.findByRole('button', { name: 'Punto 3' }));
+
+    // Minimalista: solo las fotos con su descripción. La ventana se llama como el problema.
+    const modal = await screen.findByRole('dialog', { name: 'Incendio' });
+    const publicaciones = await within(modal).findAllByRole('link', { name: /Ver la publicación de Vecino/ });
+    expect(publicaciones.map((p) => p.getAttribute('href'))).toEqual([
+      '/reporte/1',
+      '/reporte/2',
+      '/reporte/3',
+    ]);
+    expect(within(modal).getByText('Humo visto por el vecino 1')).toBeInTheDocument();
+    expect(within(modal).queryByText('Defensa Civil')).not.toBeInTheDocument();
+    // Arranca en la primera: es la única que se puede abrir; las de los costados primero vienen al centro.
+    expect(publicaciones.map((p) => p.tabIndex)).toEqual([0, -1, -1]);
+
+    await usuario.click(within(modal).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog', { name: 'Incendio' })).not.toBeInTheDocument();
+
+    // Desde el pin de la foto del vecino 2, el carrusel arranca en la suya.
+    await usuario.click(screen.getByRole('button', { name: 'Pin de una foto' }));
+    const desdeElPin = await screen.findByRole('dialog', { name: 'Incendio' });
+    const enOrden = await within(desdeElPin).findAllByRole('link', { name: /Ver la publicación de Vecino/ });
+    expect(enOrden.map((p) => p.tabIndex)).toEqual([-1, 0, -1]);
+  });
+
+  it('si varios incidentes están en el mismo lugar, muestra la lista y deja abrir cada uno', async () => {
     const usuario = userEvent.setup();
     renderRuta('/mapa', <PaginaMapa />);
 
@@ -244,8 +321,7 @@ describe('mapa público', () => {
 
     await usuario.click(opciones[0]!);
 
-    const ficha = await screen.findByRole('complementary', { name: 'Ficha del incidente' });
-    expect(await within(ficha).findByText('2')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Cordón sin rampa' })).toBeInTheDocument();
     expect(
       screen.queryByRole('complementary', { name: 'Incidentes en el mismo lugar' }),
     ).not.toBeInTheDocument();
