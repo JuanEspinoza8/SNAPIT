@@ -74,6 +74,7 @@ Además, siempre (también en producción) carga el usuario de **SnapIt** (`sist
 | `npm run semilla` | Agrega lo que falte del catálogo y los parámetros, y carga o restaura la zona piloto y los usuarios de prueba (estos, fuera de producción) |
 | `npm run fotos:comprimir` | Pasa a WebP las fotos guardadas antes de que se guardaran así (con `-- --probar`, solo cuenta cuánto se ahorraría). En Docker: `docker compose exec server node dist/tareas/comprimirFotos.js` |
 | `npm run demo:reportes -- <carpeta>` | Carga como reportes de vecinos las fotos de una carpeta, según su `demo.json` (ver «Reportes para la demo») |
+| `npm run demo:quitar -- <carpeta>` | Saca lo que cargó ese `demo.json`: los reportes de sus `vecinos`, con sus fotos, comentarios y me gusta, y los incidentes que quedan vacíos |
 | `npm run semilla:social` | Solo en desarrollo: suma cinco vecinos de ejemplo (`vecino4..8@snapit.test`, misma clave) y les reparte likes y comentarios sobre los incidentes que ya hay. Se puede correr varias veces: no duplica nada |
 | `npm run importar:puntos` | Carga los puntos de interés de Neuquén desde OpenStreetMap (ver «Puntos de interés») |
 | `npm run importar:red` | Carga la red peatonal de la zona piloto desde OpenStreetMap (ver «Red peatonal») |
@@ -124,8 +125,31 @@ Para mostrar la verificación con IA conviene tener pendientes variados. `npm ru
 [
   { "foto": "incendio-1.jpg", "categoria": "Incendio", "gravedad": "GRAVE", "lat": -38.9705, "lon": -68.0802, "haceDias": 2, "hora": "18:30", "publicado": true },
   { "foto": "incendio-2.jpg", "categoria": "Incendio", "gravedad": "GRAVE", "lat": -38.9708, "lon": -68.0797, "haceDias": 2, "hora": "18:45", "publicado": true },
-  { "foto": "choque.jpg", "categoria": "Choque", "gravedad": "MODERADA", "lat": -38.9512, "lon": -68.0588, "publicado": true }
+  { "foto": "choque.jpg", "categoria": "Choque o accidente de tránsito", "gravedad": "MODERADA", "lat": -38.9512, "lon": -68.0588, "publicado": true }
 ]
+```
+
+- **Un hecho que está pasando** (el incendio de la exposición): `haceMinutos` pone el reporte a esa cantidad de minutos antes de cargarlo, sea la hora que sea, así se carga un rato antes de presentar. No se combina con `haceDias` ni con `hora`.
+- `exifDelReporte: true` reescribe el EXIF de la foto con la fecha y el punto del reporte (y la pasa a JPEG): para fotos sin EXIF o de otro día, que si no los controles darían por viejas o lejos.
+- **Vecinos propios:** en lugar de una lista, el `demo.json` puede ser `{ "vecinos": [...], "reportes": [...] }`. Cada vecino (`email` y `nombre`) se crea si no existe, con el correo confirmado y la clave de `CLAVE_USUARIOS_DEMO` (en desarrollo, sin ella, la de prueba; en producción es obligatoria).
+- **Lo que hicieron otros:** `comentarios` (`vecino`, `texto` y `despuesMin`, los minutos después del reporte) y `meGusta` (los correos de quienes le dieron me gusta; el autor no cuenta). Nunca quedan en el futuro.
+- Para agruparse solas en un solo incidente, fotos distintas tienen que estar a menos de unos 12 m del primer reporte (ver «Agrupación» en `docs/calculos.md`). Una sacada de lejos (desde un edificio, a unas cuadras) queda en su lugar con `unirA`: la foto, del mismo `demo.json` y día, de cuyo incidente es el mismo problema. Un administrador une los dos incidentes, como desde la bandeja: el mapa muestra uno solo y sus publicaciones suman las de todos.
+- **`vigencia`** le gana a la de la categoría: `"fija"` deja el incidente permanente, así no vence aunque la categoría dure un día (sigue en el mapa de hoy hasta que se quite la demo); `"vencida"` lo hace vencer al terminar el día del reporte, así solo se ve eligiendo ese día en el mapa (por ejemplo, `haceDias: 1` con `"vencida"` aparece solo en «Ayer»). Los días son relativos al momento de la carga.
+- Para volver a cargarlo (por ejemplo, el día de la exposición, así vuelve a estar pasando): `npm run demo:quitar -- <carpeta>` y otra vez `npm run demo:reportes -- <carpeta>`.
+- En desarrollo con Docker, el seeder corre en la PC y guarda las fotos en `server/fotos`; el servidor del contenedor las busca en su volumen: `docker cp server/fotos/. snapit-server:/app/fotos`. Contra Supabase (`FOTOS_ALMACEN=supabase`) no hace falta.
+
+```json
+{
+  "vecinos": [{ "email": "lucia@snapit.test", "nombre": "Lucía Ferreyra" }, { "email": "marcos@snapit.test", "nombre": "Marcos Paredes" }],
+  "reportes": [
+    {
+      "foto": "humo.jpg", "categoria": "Incendio", "gravedad": "GRAVE", "vecino": "lucia@snapit.test",
+      "lat": -38.954577, "lon": -68.095498, "haceMinutos": 90, "publicado": true, "exifDelReporte": true,
+      "comentarios": [{ "vecino": "marcos@snapit.test", "texto": "Se ve desde la ruta", "despuesMin": 10 }],
+      "meGusta": ["marcos@snapit.test"]
+    }
+  ]
+}
 ```
 
 Un juego útil: una foto real con GPS (se publica), la misma foto del problema reenviada por WhatsApp sin GPS y con el punto del primero (se publica corroborada), una foto que no es de la calle (va a desestimados) y una con la categoría equivocada (queda para revisar).

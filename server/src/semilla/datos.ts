@@ -29,6 +29,7 @@ export const AREAS = [
   { nombre: 'Desagües', descripcion: 'Desagües, alcantarillas, anegamientos y pérdidas de agua' },
   { nombre: 'Higiene urbana', descripcion: 'Basura y escombros en la vía pública' },
   { nombre: 'Tránsito', descripcion: 'Semáforos, señales y sendas peatonales' },
+  { nombre: 'Defensa Civil', descripcion: 'Emergencias en la vía pública, como incendios' },
   { nombre: 'Atención general', descripcion: 'Lo que no encaja en otra área: se reclasifica al revisarlo' },
 ] as const;
 
@@ -193,6 +194,23 @@ export const CATEGORIAS: {
     peso: '1.00',
   },
   {
+    nombre: 'Choque o accidente de tránsito',
+    descripcion: 'Un choque, un vuelco o un accidente que ocupa la calle o la vereda',
+    area: 'Tránsito',
+    tipoVigencia: 'TEMPORAL',
+    diasCaducidad: 1,
+    peso: '1.60',
+  },
+  {
+    // Lo más grave: corta la zona entera mientras dura.
+    nombre: 'Incendio',
+    descripcion: 'Fuego o humo de un incendio en una casa, un galpón, un baldío o la vía pública',
+    area: 'Defensa Civil',
+    tipoVigencia: 'TEMPORAL',
+    diasCaducidad: 1,
+    peso: '2.00',
+  },
+  {
     // La última opción: si nada encaja, mejor esta que forzar otra. El operador la cambia al revisarlo.
     nombre: 'Otro problema en la vía pública',
     descripcion: 'Solo si el problema no corresponde a ninguna de las otras categorías',
@@ -328,6 +346,19 @@ export const MATRIZ_CATEGORIA_PERFIL: Record<NombreCategoria, Record<NombrePerfi
     'Baja visión': 2.0,
   },
   // No se sabe qué es: pesa poco hasta que el operador lo reclasifique.
+  'Choque o accidente de tránsito': {
+    'Silla de ruedas': 2.0,
+    'Bastón o andador': 2.0,
+    'Coche de bebé': 2.0,
+    'Baja visión': 2.5,
+  },
+  // Nadie pasa por al lado de un incendio: el recorrido lo esquiva.
+  Incendio: {
+    'Silla de ruedas': 'intransitable',
+    'Bastón o andador': 'intransitable',
+    'Coche de bebé': 'intransitable',
+    'Baja visión': 'intransitable',
+  },
   'Otro problema en la vía pública': {
     'Silla de ruedas': 1.2,
     'Bastón o andador': 1.2,

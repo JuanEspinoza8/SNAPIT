@@ -1,6 +1,6 @@
 import { type OrigenReporte, Prisma, type Severidad, type TipoVigencia } from '@prisma/client';
 import { prisma } from '../../compartido/prisma.js';
-import { CADUCO_EN, INCIDENTE_VISIBLE, MARCADO_PARA_DESESTIMAR } from '../incidentes/repositorio.js';
+import { CADUCO_EN, INCIDENTE_CONSULTABLE, MARCADO_PARA_DESESTIMAR } from '../incidentes/repositorio.js';
 import type { Senal } from '../verificacion/calculo.js';
 import { conTareasAlConfirmar } from '../../compartido/despuesDeConfirmar.js';
 
@@ -155,15 +155,16 @@ export interface PedidoFoto {
 
 /**
  * Una foto que puede ver quien la pide. Cualquiera, la de un reporte no desestimado, ni eliminado por
- * su autor, ni marcado para desestimar, cuyo incidente (o el principal, si se unió a otro) está en el mapa. El dueño, las de sus
- * reportes. Un operador o administrador, las de los incidentes de su organismo: el del área a la que
- * se derivó el principal o, si todavía no se derivó, el del área de su categoría (como la bandeja).
+ * su autor, ni marcado para desestimar, cuyo incidente (o el principal, si se unió a otro) se puede consultar: el
+ * mapa de hoy o el de un día anterior (INCIDENTE_CONSULTABLE). El dueño, las de sus reportes. Un operador o
+ * administrador, las de los incidentes de su organismo: el del área a la que se derivó el principal o, si
+ * todavía no se derivó, el del área de su categoría (como la bandeja).
  * Las fotos de los cierres todavía no se sirven.
  */
 export async function buscarFotoPermitida(id: number, pedido: PedidoFoto) {
   const permisos = [
     Prisma.sql`(r.estado_verificacion <> 'DESESTIMADO' AND r.eliminado_en IS NULL
-                AND NOT ${MARCADO_PARA_DESESTIMAR()} AND ${INCIDENTE_VISIBLE})`,
+                AND NOT ${MARCADO_PARA_DESESTIMAR()} AND ${INCIDENTE_CONSULTABLE})`,
   ];
   if (pedido.usuarioId !== null) permisos.push(Prisma.sql`r.usuario_id = ${pedido.usuarioId}`);
   if (pedido.organismoId !== null) permisos.push(Prisma.sql`a.organismo_id = ${pedido.organismoId}`);
@@ -188,7 +189,7 @@ export async function buscarFotoPermitida(id: number, pedido: PedidoFoto) {
  */
 export async function buscarFotoDeCierrePermitida(id: number, pedido: PedidoFoto) {
   const permisos = [
-    Prisma.sql`(i.estado = 'RESUELTO' AND ${INCIDENTE_VISIBLE}
+    Prisma.sql`(i.estado = 'RESUELTO' AND ${INCIDENTE_CONSULTABLE}
                 AND f.id = (SELECT max(ultima.id) FROM fotografia ultima WHERE ultima.cierre_id = ci.id))`,
   ];
   if (pedido.organismoId !== null) permisos.push(Prisma.sql`a.organismo_id = ${pedido.organismoId}`);

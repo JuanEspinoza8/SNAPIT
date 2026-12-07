@@ -131,17 +131,27 @@ describe('GET /api/fotos/:id sin sesión', () => {
     expect((await bajar(fotoId, duenio)).status).toBe(200);
   });
 
-  it('la foto de un incidente que no está en el mapa no se sirve', async () => {
+  it('la foto de un incidente desestimado, o caducado hace más que el historial, no se sirve', async () => {
     const desestimado = await reporteConFoto();
-    const caducado = await reporteConFoto();
+    const viejo = await reporteConFoto();
     await prisma.incidente.update({
       where: { id: desestimado.incidenteId },
       data: { estado: 'DESESTIMADO' },
     });
-    await prisma.incidente.update({ where: { id: caducado.incidenteId }, data: { caducadoEn: new Date() } });
+    await prisma.incidente.update({
+      where: { id: viejo.incidenteId },
+      data: { caducadoEn: new Date(Date.now() - 8 * 86_400_000) },
+    });
 
     expect((await bajar(desestimado.fotoId)).status).toBe(404);
-    expect((await bajar(caducado.fotoId)).status).toBe(404);
+    expect((await bajar(viejo.fotoId)).status).toBe(404);
+  });
+
+  it('la foto de un incidente que caducó hace poco se sirve: se ve eligiendo ese día en el mapa', async () => {
+    const caducado = await reporteConFoto();
+    await prisma.incidente.update({ where: { id: caducado.incidenteId }, data: { caducadoEn: new Date() } });
+
+    expect((await bajar(caducado.fotoId)).status).toBe(200);
   });
 
   it('la foto de un incidente unido se sirve mientras el principal esté en el mapa', async () => {
