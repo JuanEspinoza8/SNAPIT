@@ -52,6 +52,7 @@ export async function cargarSemilla(
   const zonasPiloto = await leerArchivoZonas(archivoZonasPiloto);
 
   // Son unas 200 consultas seguidas: se amplían los tiempos por defecto de Prisma (2 s para empezar, 5 s en total).
+  // Contra la base de producción desde una PC cada consulta viaja por internet: 60 s no alcanzaban.
   return prisma.$transaction(
     async (tx) => {
       // organismo y area no tienen nombre único en el modelo: se busca primero y después se crea o actualiza.
@@ -204,6 +205,6 @@ export async function cargarSemilla(
         usuarios: usuariosPrueba ? USUARIOS_PRUEBA.length : 0,
       };
     },
-    { maxWait: 15_000, timeout: 60_000 },
+    { maxWait: 15_000, timeout: 600_000 },
   );
 }

@@ -318,11 +318,15 @@ export async function leerReporte(tx: Tx, id: number) {
 /**
  * Suma el reporte al historial del vecino y recalcula su reputación. Bloquea la fila: dos resultados del
  * mismo vecino a la vez no pisan sus contadores. Devuelve la reputación nueva.
+ *
+ * FOR NO KEY UPDATE y no FOR UPDATE: no frena a quien guarda una fila que apunta al vecino, como el aviso de
+ * una revisión anterior. Ese aviso toma al vecino y después al incidente, al revés que la revisión, y con
+ * FOR UPDATE las dos se trababan.
  */
 export async function sumarAlHistorial(tx: Tx, usuarioId: number, decision: 'VERIFICADO' | 'DESESTIMADO') {
   const [vecino] = await tx.$queryRaw<{ confirmados: number; desestimados: number }[]>`
     SELECT reportes_confirmados AS confirmados, reportes_desestimados AS desestimados
-    FROM usuario WHERE id = ${usuarioId} FOR UPDATE`;
+    FROM usuario WHERE id = ${usuarioId} FOR NO KEY UPDATE`;
   const confirmados = vecino!.confirmados + (decision === 'VERIFICADO' ? 1 : 0);
   const desestimados = vecino!.desestimados + (decision === 'DESESTIMADO' ? 1 : 0);
   const reputacion = calcularReputacion(confirmados, desestimados);
