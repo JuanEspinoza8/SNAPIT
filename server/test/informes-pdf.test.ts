@@ -55,7 +55,7 @@ describe('generarPdf', () => {
     const pdf = await sinComprimir({ barrio: 'Ñandú' });
 
     expect(pdf).toContain(enElPdf('Añadí señalización.'));
-    expect(pdf).toContain(enElPdf(' Ñandú'));
+    expect(pdf).toContain(enElPdf('Ñandú'));
   });
 
   it('el encabezado lleva el período, el área, el barrio, la fecha en hora de Argentina y el organismo', async () => {
@@ -67,8 +67,8 @@ describe('generarPdf', () => {
 
     // El texto puede venir partido por el interletrado: se buscan pedazos sin pares que lo partan.
     expect(pdf).toContain(enElPdf(' del 01/10/2026 al 31/10/2026'));
-    expect(pdf).toContain(enElPdf(' Bacheo'));
-    expect(pdf).toContain(enElPdf(' Centro'));
+    expect(pdf).toContain(enElPdf('Bacheo'));
+    expect(pdf).toContain(enElPdf('Centro'));
     expect(pdf).toContain(enElPdf('23/11/2026, 14:05'));
     expect(pdf).toContain(enElPdf('Organismo'));
   });
@@ -81,4 +81,89 @@ describe('generarPdf', () => {
 
     expect(pdf.match(/\/Type \/Page\b/g)!.length).toBeGreaterThanOrEqual(3);
   });
+
+  it('cada página lleva su número y de cuántas es', async () => {
+    const pdf = await sinComprimir();
+
+    // Una página de contenido y la del anexo.
+    expect(pdf).toContain(enElPdf('1 de 2'));
+    expect(pdf).toContain(enElPdf('2 de 2'));
+  });
+
+  it('con las métricas como las guarda el servidor, dibuja los números clave y los gráficos', async () => {
+    const pdf = await sinComprimir({ contenido: CONTENIDO, metricas: METRICAS });
+
+    // Las tarjetas: el porcentaje de reportes desestimados.
+    expect(pdf).toContain(enElPdf('11,5 %'));
+    // Las referencias del gráfico por estado, con su cantidad.
+    expect(pdf).toContain(enElPdf('(18)'));
+    // Por barrio, la mediana viene en `barrio` y no en `nombre`.
+    expect(pdf).toContain(enElPdf('Villa Florencia'));
+  });
+
+  it('el orden de intervención va en fichas, con los datos del incidente y la justificación', async () => {
+    const pdf = await sinComprimir({ contenido: CONTENIDO, metricas: METRICAS });
+
+    // Pedazos que el interletrado no parte.
+    expect(pdf).toContain(enElPdf('adre Mascardi 10'));
+    expect(pdf).toContain(enElPdf('12 repor'));
+    expect(pdf).toContain(enElPdf('lo de inmediato'));
+  });
+
+  it('un renglón del orden que no es de un incidente de las métricas va como texto', async () => {
+    const pdf = await sinComprimir({
+      contenido: '## Orden de intervención\n\nNo hay incidentes abiertos para ordenar.',
+      metricas: METRICAS,
+    });
+
+    expect(pdf).toContain(enElPdf('y incidentes abier'));
+  });
 });
+
+// Con la forma con que las guarda informes/servicio.ts.
+const METRICAS = {
+  filtros: { organismo: 'Organismo' },
+  abiertosPorEstado: [
+    { estado: 'REGISTRADO', cantidad: 4 },
+    { estado: 'DERIVADO', cantidad: 18 },
+  ],
+  nuevosYResueltosPorSemana: [
+    { semana: '2026-10-26', nuevos: 6, resueltos: 2 },
+    { semana: '2026-11-02', nuevos: 11, resueltos: 5 },
+  ],
+  tiempoDeResolucion: {
+    porCategoria: [{ id: 1, nombre: 'Pozo', cantidad: 3, medianaDias: 18.5, promedioDias: 20 }],
+    porArea: [{ id: 2, nombre: 'Bacheo', cantidad: 3, medianaDias: 18.5, promedioDias: 20 }],
+    porBarrio: [{ barrio: 'Villa Florencia', cantidad: 2, medianaDias: 9, promedioDias: 10 }],
+  },
+  barriosConMasAbiertos: [{ barrio: 'Centro', cantidad: 11 }],
+  categoriasFrecuentes: [{ id: 1, nombre: 'Pozo', nuevos: 14, abiertos: 9 }],
+  reportesDesestimados: { total: 96, desestimados: 11, porcentaje: 11.5 },
+  masPrioritarios: [
+    {
+      id: 132,
+      categoria: 'Incendio',
+      area: 'Defensa Civil',
+      estado: 'DERIVADO',
+      prioridad: 118.4,
+      direccion: 'Padre Mascardi 10',
+      barrio: 'Centro',
+      diasAbierto: 0.1,
+      reportes: 12,
+    },
+  ],
+};
+
+// Como lo arma informes/calculo.ts.
+const CONTENIDO = [
+  '## Estado general',
+  'Quedan 22 abiertos.',
+  '## Zonas críticas',
+  'El Centro.',
+  '## Categorías frecuentes',
+  'Los pozos.',
+  '## Demoras',
+  'Los pozos tardan.',
+  '## Orden de intervención',
+  '1. Incidente #132: Incendio, Padre Mascardi 10 (prioridad 118,4, 0,1 días abierto). Hay que atenderlo de inmediato.',
+].join('\n\n');
