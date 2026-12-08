@@ -7,8 +7,10 @@ import { prisma } from '../src/compartido/prisma.js';
 import { crearTokenAcceso } from '../src/modulos/auth/tokens.js';
 import { caducarIncidentes } from '../src/modulos/incidentes/caducidad.js';
 import { alCambiarIncidente } from '../src/modulos/incidentes/eventos.js';
+import { transaccion } from '../src/modulos/reportes/repositorio.js';
 import { calcularReputacion } from '../src/modulos/verificacion/calculo.js';
-import { borrarReportesDe, crearUsuario, verificarReporte } from './apoyo.js';
+import { bloquearIncidente, sumarAlHistorial } from '../src/modulos/verificacion/repositorio.js';
+import { borrarReportesDe, crearIncidente, crearUsuario, verificarReporte } from './apoyo.js';
 import { EXIF_DE_PRUEBA, fotoUnica, jpegConExif, jpegSinExif } from './imagenes.js';
 
 // La dirección no se consulta: no hace falta para la revisión.
@@ -107,7 +109,43 @@ describe('reputación', () => {
     expect(await historial(vecino.id)).toMatchObject({ reportesConfirmados: 0, reportesDesestimados: 0 });
     expect(Number((await historial(vecino.id)).reputacion)).toBe(50);
   });
+
+  it('el aviso de una revisión anterior, que se guarda mientras tanto, no traba la siguiente', async () => {
+    const vecino = await crearVecino();
+    const incidenteId = await crearIncidente(categoria.id);
+    let aviso: Promise<unknown> | undefined;
+
+    // La revisión bloquea primero el incidente y después al vecino. El aviso se guarda fuera de la transacción
+    // y sus claves foráneas toman primero al vecino y después al incidente.
+    await transaccion(async (tx) => {
+      await bloquearIncidente(tx, incidenteId);
+      const [conexion] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      // El catch la manda a la base sin esperarla; si falla, el error queda como resultado.
+      aviso = prisma.notificacion
+        .create({
+          data: { usuarioId: vecino.id, incidenteId, tipo: 'VERIFICACION', titulo: 'Aviso', cuerpo: 'Aviso' },
+        })
+        .catch((error: unknown) => error);
+      await esperarBloqueadoPor(conexion!.pid);
+      await sumarAlHistorial(tx, vecino.id, 'VERIFICADO');
+    });
+
+    await expect(aviso).resolves.toMatchObject({ usuarioId: vecino.id, incidenteId });
+    expect(await historial(vecino.id)).toMatchObject({ reportesConfirmados: 1 });
+    await prisma.incidente.deleteMany({ where: { id: incidenteId } });
+  });
 });
+
+/** Espera a que alguna consulta quede esperando a la conexión `pid`. */
+async function esperarBloqueadoPor(pid: number) {
+  for (let intento = 0; intento < 50; intento++) {
+    const [fila] = await prisma.$queryRaw<{ bloqueadas: number }[]>`
+      SELECT count(*)::int AS bloqueadas FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+    if (fila!.bloqueadas > 0) return;
+    await new Promise((listo) => setTimeout(listo, 20));
+  }
+  throw new Error('El aviso no llegó a esperar a la revisión');
+}
 
 describe('verificación sin un operador de por medio', () => {
   it('un reporte verificado suma a la reputación, verifica el incidente y lo deriva al área de su categoría', async () => {
