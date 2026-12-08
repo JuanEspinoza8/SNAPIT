@@ -163,6 +163,10 @@ describe('recorrido sin obstáculos', () => {
     // A 50 m por minuto.
     expect(res.body.minutosEstimados).toBe(Math.ceil(res.body.distanciaMetros / 50));
     expect(res.body.evitados).toEqual([]);
+    // Es también el más corto y no tiene nada que le estorbe a la silla.
+    expect(res.body.transitable).toBe(true);
+    expect(res.body.problemas).toEqual([]);
+    expect(res.body.masCorto).toBeNull();
   });
 
   it('recorre cada tramo en el sentido en que se camina, aunque esté cargado al revés', async () => {
@@ -204,14 +208,52 @@ describe('un obstáculo cambia el recorrido según el perfil', () => {
     expect(res.body.evitados).toEqual([
       expect.objectContaining({ id: veredaRota, categoria: 'Vereda rota', lat: expect.any(Number) }),
     ]);
+    expect(res.body.problemas).toEqual([]);
+  });
+
+  it('para la silla también devuelve el más corto, bloqueado por la vereda rota', async () => {
+    const res = await pedirRecorrido('Silla de ruedas', '00', '20');
+
+    const { masCorto } = res.body;
+    expect(esquinasDe(masCorto.geometria)).toEqual(['00', '10', '20']);
+    expect(masCorto.distanciaMetros).toBeLessThan(res.body.distanciaMetros);
+    expect(masCorto.minutosEstimados).toBe(Math.ceil(masCorto.distanciaMetros / 50));
+    expect(masCorto.transitable).toBe(false);
+    expect(masCorto.problemas).toEqual([
+      {
+        tipo: 'INCIDENTE',
+        efecto: 'INTRANSITABLE',
+        incidente: expect.objectContaining({
+          id: veredaRota,
+          categoria: 'Vereda rota',
+          estado: expect.any(String),
+        }),
+        cuadras: 1,
+        metros: expect.any(Number),
+        geometria: { type: 'MultiLineString', coordinates: [expect.any(Array)] },
+        evitado: true,
+      },
+    ]);
+    // La traza del problema es la cuadra 10 ─ 20.
+    expect(esquinasDe({ coordinates: masCorto.problemas[0].geometria.coordinates[0] })).toEqual(['10', '20']);
   });
 
   it('al coche de bebé solo lo encarece: 100 + 250 sigue siendo menos que dar la vuelta', async () => {
     const res = await pedirRecorrido('Coche de bebé', '00', '20');
 
     expect(esquinasDe(res.body.geometria)).toEqual(['00', '10', '20']);
-    // Pasa igual por la cuadra: no esquivó nada.
+    // Pasa igual por la cuadra: no esquivó nada, y el más corto es este mismo.
     expect(res.body.evitados).toEqual([]);
+    expect(res.body.masCorto).toBeNull();
+    // Pero le avisa lo que va a encontrar en el camino.
+    expect(res.body.problemas).toEqual([
+      expect.objectContaining({
+        tipo: 'INCIDENTE',
+        efecto: 'ENCARECE',
+        incidente: expect.objectContaining({ id: veredaRota }),
+      }),
+    ]);
+    expect(res.body.problemas[0]).not.toHaveProperty('evitado');
   });
 
   const noCuenta: [string, () => Promise<Prisma.IncidenteUncheckedUpdateInput>][] = [
@@ -275,8 +317,22 @@ describe('los atributos del tramo cambian el recorrido según el perfil', () => 
 
     // Para la silla, ×3: 300 + 300 contra 400 por las cuadras con rampa.
     expect(esquinasDe(silla.body.geometria)).toEqual(['20', '10', '11', '12', '22']);
+    // Y el más corto muestra por qué: dos cuadras sin rampa, que el recomendado evita.
+    expect(silla.body.masCorto.transitable).toBe(true);
+    expect(silla.body.masCorto.problemas).toEqual([
+      expect.objectContaining({
+        tipo: 'ATRIBUTO',
+        regla: 'sin_rampa',
+        efecto: 'ENCARECE',
+        cuadras: 2,
+        evitado: true,
+      }),
+    ]);
     // Para el bastón, ×1,5: 150 + 150 sigue siendo menos que 400.
     expect(esquinasDe(baston.body.geometria)).toEqual(['20', '21', '22']);
+    expect(baston.body.problemas).toEqual([
+      expect.objectContaining({ tipo: 'ATRIBUTO', regla: 'sin_rampa', cuadras: 2 }),
+    ]);
   });
 
   it('sin rampa no bloquea: si todas las cuadras son sin rampa, la silla igual llega por la más corta', async () => {
@@ -290,16 +346,70 @@ describe('los atributos del tramo cambian el recorrido según el perfil', () => 
 });
 
 describe('cuando no se puede calcular', () => {
-  it('sin camino posible responde 422 "No hay un recorrido transitable"', async () => {
+  it('sin camino transitable devuelve igual el recorrido, con transitable en false y lo que lo bloquea', async () => {
     // En la esquina 22: obstruye las dos cuadras que llegan a ella, y una obra es intransitable para todos.
     const obra = await incidenteEn(punto('22'), 'Obra que interrumpe el paso');
     try {
       const res = await pedirRecorrido('Bastón o andador', '00', '22');
 
+      expect(res.status).toBe(200);
+      expect(res.body.transitable).toBe(false);
+      // Pasa por una sola de las dos cuadras bloqueadas: la que le queda de camino.
+      expect(res.body.distanciaMetros).toBeLessThan(405);
+      expect(res.body.problemas).toEqual([
+        expect.objectContaining({
+          efecto: 'INTRANSITABLE',
+          cuadras: 1,
+          incidente: expect.objectContaining({ id: obra, categoria: 'Obra que interrumpe el paso' }),
+        }),
+      ]);
+    } finally {
+      await prisma.incidente.update({ where: { id: obra }, data: { estado: 'RESUELTO' } });
+    }
+  });
+
+  it('sin camino transitable elige el que pasa por menos bloqueos, aunque sea más largo', async () => {
+    // Veredas rotas (intransitables para la silla) en 00 ─ 10, 10 ─ 20 y 10 ─ 11: todo camino que llega a 20 por
+    // 10 pasa por dos bloqueos. La vuelta por la fila 1 tiene uno solo, en 21 ─ 20. El más corto (00 ─ 10 ─ 20)
+    // tiene dos.
+    const rotas = [
+      await incidenteEn(enGrilla(0.5, 0), 'Vereda rota'),
+      await incidenteEn(enGrilla(1.5, 0), 'Vereda rota'),
+      await incidenteEn(enGrilla(1, 0.5), 'Vereda rota'),
+      await incidenteEn(enGrilla(2, 0.5), 'Vereda rota'),
+    ];
+    try {
+      const res = await pedirRecorrido('Silla de ruedas', '00', '20');
+
+      expect(res.status).toBe(200);
+      expect(res.body.transitable).toBe(false);
+      expect(esquinasDe(res.body.geometria)).toEqual(['00', '01', '11', '21', '20']);
+      expect(res.body.problemas).toHaveLength(1);
+      // Y el más corto, con sus dos bloqueos, que el recomendado evita.
+      expect(esquinasDe(res.body.masCorto.geometria)).toEqual(['00', '10', '20']);
+      expect(res.body.masCorto.problemas).toEqual([
+        expect.objectContaining({ efecto: 'INTRANSITABLE', evitado: true }),
+        expect.objectContaining({ efecto: 'INTRANSITABLE', evitado: true }),
+      ]);
+    } finally {
+      await prisma.incidente.updateMany({ where: { id: { in: rotas } }, data: { estado: 'RESUELTO' } });
+    }
+  });
+
+  it('sin ninguna conexión entre los dos puntos responde 422 "No hay un recorrido transitable"', async () => {
+    // Una esquina suelta, sin cuadras, dentro de la zona y lejos de la grilla.
+    const suelta = enGrilla(3.3, 3.3);
+    const osmSuelta = BigInt(BASE + 99);
+    await prisma.$executeRaw`
+      INSERT INTO nodo_peatonal (osm_id, ubicacion)
+      VALUES (${osmSuelta}, ST_SetSRID(ST_MakePoint(${suelta.lon}, ${suelta.lat}), 4326)::geography)`;
+    try {
+      const res = await pedirRecorrido('Bastón o andador', '00', suelta);
+
       expect(res.status).toBe(422);
       expect(res.body.error).toEqual({ codigo: 'SIN_RECORRIDO', mensaje: 'No hay un recorrido transitable' });
     } finally {
-      await prisma.incidente.update({ where: { id: obra }, data: { estado: 'RESUELTO' } });
+      await prisma.$executeRaw`DELETE FROM nodo_peatonal WHERE osm_id = ${osmSuelta}`;
     }
   });
 
