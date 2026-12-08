@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AvisoError } from '../../compartido/componentes/AvisoError.js';
 import { useFocoConfirmacion } from '../../compartido/componentes/useFocoConfirmacion.js';
@@ -117,15 +117,27 @@ export function BotonMeGusta({ reporte, cerrado = false }: { reporte: ReportePub
  * nuevo (en una publicación, el de SnapIt queda primero), con la caja para comentar. Cada uno puede editar o
  * eliminar los suyos; el operador y el administrador eliminan cualquiera.
  */
-export function SeccionComentarios({ sobre, cerrado = false }: { sobre: Comentable; cerrado?: boolean }) {
+export function SeccionComentarios({
+  sobre,
+  cerrado = false,
+  enColumna,
+}: {
+  sobre: Comentable;
+  cerrado?: boolean;
+  /**
+   * Al lado de la foto, como en una red social: arriba [antes] (la descripción) y los comentarios, que se desplazan
+   * dentro de la columna; abajo, fijos, las [acciones] (el me gusta) y la caja para comentar.
+   */
+  enColumna?: { antes?: ReactNode; acciones?: ReactNode };
+}) {
   const comentarios = useComentarios(sobre);
   const { conSesion, vecino } = usePermisos();
   const { estado } = useIrAlIngreso();
   const lista = comentarios.data;
+  const titulo = lista ? `Comentarios (${lista.length})` : 'Comentarios';
 
-  return (
-    <section aria-label="Comentarios" className="flex flex-col gap-3">
-      <h2 className="text-xl font-semibold">{lista ? `Comentarios (${lista.length})` : 'Comentarios'}</h2>
+  const contenido = (
+    <>
       {comentarios.isPending && (
         <p role="status" className="text-sm text-texto-secundario">
           Cargando los comentarios…
@@ -142,8 +154,12 @@ export function SeccionComentarios({ sobre, cerrado = false }: { sobre: Comentab
           ))}
         </ul>
       )}
+    </>
+  );
+  const paraComentar = (
+    <>
       {cerrado && <p className="text-sm text-texto-secundario">Ya pasó: no se puede comentar.</p>}
-      {vecino && !cerrado && <CajaComentario sobre={sobre} />}
+      {vecino && !cerrado && <CajaComentario sobre={sobre} compacta={enColumna !== undefined} />}
       {!conSesion && !cerrado && (
         <p className="text-sm text-texto-secundario">
           <Link to="/ingreso" state={estado} className="font-semibold text-primario hover:underline">
@@ -152,20 +168,86 @@ export function SeccionComentarios({ sobre, cerrado = false }: { sobre: Comentab
           para comentar.
         </p>
       )}
+    </>
+  );
+
+  if (enColumna) {
+    return (
+      <section aria-label="Comentarios" className="flex min-h-0 flex-1 flex-col">
+        <div className="scroll-fino flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+          {enColumna.antes}
+          <h2 className="text-sm font-semibold text-texto-secundario">{titulo}</h2>
+          {contenido}
+        </div>
+        <div className="flex flex-col gap-3 border-t border-borde p-4">
+          {enColumna.acciones}
+          {paraComentar}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-label="Comentarios" className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold">{titulo}</h2>
+      {contenido}
+      {paraComentar}
     </section>
   );
 }
 
-function CajaComentario({ sobre }: { sobre: Comentable }) {
+function CajaComentario({ sobre, compacta = false }: { sobre: Comentable; compacta?: boolean }) {
   const { comentar } = useAccionesSociales(sobre);
   const id = `comentario-${sobre.tipo}-${sobre.id}`;
   const [texto, setTexto] = useState('');
   const limpio = texto.trim();
+  const sePuede = limpio.length > 0 && limpio.length <= MAXIMO_COMENTARIO && !comentar.isPending;
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
     if (!limpio || limpio.length > MAXIMO_COMENTARIO) return;
     comentar.mutate(limpio, { onSuccess: () => setTexto('') });
+  }
+
+  // Al lado de la foto: un renglón que crece con el texto y «Publicar» al costado. El contador aparece recién
+  // cerca del máximo.
+  if (compacta) {
+    const largo = limpio.length;
+    return (
+      <form onSubmit={enviar} className="flex flex-col gap-1">
+        <div className="flex items-end gap-2">
+          <label htmlFor={id} className="sr-only">
+            Escribí un comentario
+          </label>
+          <textarea
+            id={id}
+            value={texto}
+            onChange={(evento) => setTexto(evento.target.value)}
+            rows={1}
+            placeholder="Agregá un comentario…"
+            aria-invalid={largo > MAXIMO_COMENTARIO}
+            aria-describedby={`${id}-largo`}
+            className="max-h-28 min-w-0 flex-1 resize-none bg-transparent py-1 text-sm [field-sizing:content] focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!sePuede}
+            className="py-1 text-sm font-semibold text-primario hover:opacity-80 disabled:opacity-40"
+          >
+            {comentar.isPending ? 'Publicando…' : 'Publicar'}
+          </button>
+        </div>
+        <p
+          id={`${id}-largo`}
+          className={`text-right text-xs ${largo > MAXIMO_COMENTARIO ? 'text-peligro' : 'text-texto-secundario'} ${
+            largo > MAXIMO_COMENTARIO * 0.9 ? '' : 'sr-only'
+          }`}
+        >
+          {largo}/{MAXIMO_COMENTARIO}
+        </p>
+        {comentar.isError && <AvisoError error={aErrorApi(comentar.error)} />}
+      </form>
+    );
   }
 
   return (

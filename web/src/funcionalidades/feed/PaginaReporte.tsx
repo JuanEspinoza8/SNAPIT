@@ -46,50 +46,62 @@ export function PaginaReporte() {
       )}
 
       {reporte.data && (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="flex flex-col gap-6">
-            <article className="tarjeta overflow-hidden">
-              <header className="flex items-center gap-3 p-4">
-                <Avatar autor={reporte.data.autor} />
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">
-                    Reporte del <NombreAutor autor={reporte.data.autor} />
-                  </p>
-                  <p className="text-sm text-texto-secundario">{haceCuanto(reporte.data.creadoEn)}</p>
-                </div>
-                <QuitarPublicacion reporteId={reporte.data.id} />
-              </header>
+        <>
+          {/* Como una red social: la foto limpia a la izquierda y, a la derecha, quién la publicó, qué dijo y
+              los comentarios. En pantallas grandes la columna toma la altura de la foto y los comentarios se
+              desplazan adentro; en el celular, todo una cosa debajo de la otra. */}
+          <article className="tarjeta grid overflow-hidden lg:grid-cols-[minmax(0,1fr)_24rem]">
+            <div className="bg-velo">
               <Carrusel
                 fotos={reporte.data.fotos}
                 descripcion={`el reporte del ${reporte.data.autor.nombre}`}
               />
-              <div className="flex flex-col gap-4 p-4">
-                <BotonMeGusta reporte={reporte.data} cerrado={ficha.data?.vigente === false} />
-                {reporte.data.descripcion?.trim() && (
-                  <p className="break-words">{reporte.data.descripcion}</p>
-                )}
-                {ficha.data && <CabeceraProblema ficha={ficha.data} />}
-                {ficha.data && ficha.data.vigente !== false && <BotonSeguir incidenteId={ficha.data.id} />}
-              </div>
-            </article>
-
-            {ficha.isError && (
-              <AvisoError error={aErrorApi(ficha.error)} alReintentar={() => void ficha.refetch()} />
-            )}
-            {ficha.data?.fotoCierre && <ComoQuedo ficha={ficha.data} fotoId={ficha.data.fotoCierre.id} />}
-            {ficha.data && <RecorridoDelEstado ficha={ficha.data} />}
-            {ficha.data && ficha.data.cantidadVecinos > 1 && <OtrosVecinos ficha={ficha.data} />}
-
-            <div className="tarjeta p-4">
-              <SeccionComentarios
-                sobre={{ tipo: 'reporte', id: reporte.data.id }}
-                cerrado={ficha.data?.vigente === false}
-              />
             </div>
-          </div>
+            <div className="relative min-h-0 border-borde lg:border-l">
+              <div className="flex flex-col lg:absolute lg:inset-0">
+                <header className="flex items-center gap-3 border-b border-borde p-4">
+                  <Avatar autor={reporte.data.autor} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">
+                      Reporte del <NombreAutor autor={reporte.data.autor} />
+                    </p>
+                    <p className="text-sm text-texto-secundario">{haceCuanto(reporte.data.creadoEn)}</p>
+                  </div>
+                  <QuitarPublicacion reporteId={reporte.data.id} />
+                </header>
+                <SeccionComentarios
+                  sobre={{ tipo: 'reporte', id: reporte.data.id }}
+                  cerrado={ficha.data?.vigente === false}
+                  enColumna={{
+                    antes: reporte.data.descripcion?.trim() && (
+                      <p className="break-words">{reporte.data.descripcion}</p>
+                    ),
+                    acciones: <BotonMeGusta reporte={reporte.data} cerrado={ficha.data?.vigente === false} />,
+                  }}
+                />
+              </div>
+            </div>
+          </article>
 
-          {ficha.data && <PanelUbicacion ficha={ficha.data} />}
-        </div>
+          {/* Debajo, el problema del que forma parte: qué es, en qué está y dónde. */}
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+            <div className="flex flex-col gap-6">
+              {ficha.data && (
+                <section aria-label="El problema" className="tarjeta flex flex-col gap-4 p-4">
+                  <CabeceraProblema ficha={ficha.data} />
+                  {ficha.data.vigente !== false && <BotonSeguir incidenteId={ficha.data.id} />}
+                </section>
+              )}
+              {ficha.isError && (
+                <AvisoError error={aErrorApi(ficha.error)} alReintentar={() => void ficha.refetch()} />
+              )}
+              {ficha.data?.fotoCierre && <ComoQuedo ficha={ficha.data} fotoId={ficha.data.fotoCierre.id} />}
+              {ficha.data && <RecorridoDelEstado ficha={ficha.data} />}
+              {ficha.data && ficha.data.cantidadVecinos > 1 && <OtrosVecinos ficha={ficha.data} />}
+            </div>
+            {ficha.data && <PanelUbicacion ficha={ficha.data} />}
+          </div>
+        </>
       )}
     </div>
   );
