@@ -118,7 +118,8 @@ describe('reportes para la demo', () => {
     );
     // Ya venció: salió del mapa de hoy y queda para consultar ese día.
     expect(incidente.caducadoEn).not.toBeNull();
-    expect(incidente.estado).toBe('VERIFICADO');
+    // Al publicarlo se derivó solo al área de su categoría.
+    expect(incidente.estado).toBe('DERIVADO');
   });
 
   it('avisa qué está mal: una categoría que no existe o un vecino que no está', async () => {
