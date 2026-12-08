@@ -971,39 +971,59 @@ Cualquier otra responde igual que una que no existe: **404** `FOTO_NO_ENCONTRADA
 ## Consulta en lenguaje natural
 
 ### `POST /api/consultas/interpretar`
-Traduce una pregunta con palabras propias a los filtros de [`GET /api/incidentes`](#get-apiincidentes) (F15). Requiere sesión, de cualquier rol. La IA **solo propone los filtros**: no busca ni ve ningún incidente. La búsqueda la hace después el cliente, con esos filtros, en el mapa.
+Interpreta un pedido con palabras propias (F15): **ver problemas en el mapa** o **ir caminando de un lugar a otro**. Requiere sesión, de cualquier rol. La IA **solo dice qué pidió la persona**: no busca ni ve ningún incidente, coordenada ni ubicación. El servidor valida lo que propone contra las listas, ubica los lugares y la app muestra la `descripcion` para confirmar o corregir antes de buscar.
 
 ```json
-{ "texto": "¿Qué pozos hay en el centro este mes?" }
+{ "texto": "Necesito ir de acá al hospital en silla de ruedas", "ubicacion": { "lat": -38.9555, "lon": -68.0951 } }
 ```
 
-`texto` es obligatorio, de hasta 500 caracteres (sin contar los espacios de los bordes). Responde **200**:
+- `texto` es obligatorio, de hasta 500 caracteres (sin contar los espacios de los bordes).
+- `ubicacion` es opcional: dónde está el teléfono, si la persona dio permiso. Sirve para «acá», «cerca mío» y «el más cercano». No se le pasa a la IA.
+
+La respuesta (**200**) tiene un `tipo`:
+
+**`MAPA`**: los filtros de [`GET /api/incidentes`](#get-apiincidentes) y, si nombró un lugar, dónde centrar el mapa.
 
 ```json
 {
-  "filtros": {
-    "categoriaId": 1,
-    "estado": null,
-    "desde": "2026-11-01",
-    "hasta": "2026-11-13",
-    "barrio": "Área Centro Este"
-  },
-  "descripcion": "Entendí: categoría Pozo en la calzada, barrio Área Centro Este, reportados del 01/11/2026 al 13/11/2026.",
+  "tipo": "MAPA",
+  "filtros": { "categoriaId": 1, "estado": null, "desde": "2026-12-01", "hasta": "2026-12-07", "barrio": null },
+  "centro": { "nombre": "Escuela Especial N° 6", "lat": -38.9561, "lon": -68.0989, "ubicacionActual": false, "enZona": true },
+  "descripcion": "Entendí: categoría Pozo en la calzada, cerca de Escuela Especial N° 6, reportados del 01/12/2026 al 07/12/2026.",
   "registroIaId": 52
 }
 ```
 
-- Un filtro que no aplica va en `null`: al llamar a `GET /api/incidentes` se manda solo el resto. Las fechas son días (`AAAA-MM-DD`), así que el mapa toma el día completo en hora de Argentina.
-- A la IA se le pasan la fecha de hoy, las categorías activas, los estados que se ven en el mapa y los barrios de [`GET /api/barrios`](#get-apibarrios). Lo que propone se valida contra esas listas, sin distinguir mayúsculas ni tildes, y se devuelve escrito como en la lista.
-- Lo que no está en las listas se **descarta** y se avisa al final de `descripcion`, por ejemplo: `No hay una categoría «semáforos»: no se filtra por categoría.` Lo mismo con un barrio sin problemas en el mapa, un estado que no se ve en el mapa o un período que termina antes de empezar. Si se descarta todo, la respuesta es igual 200 y busca todos los problemas.
-- `descripcion` la arma el servidor con los filtros ya validados: es lo que la app muestra para que el usuario confirme o corrija antes de buscar.
+**`RECORRIDO`**: el origen, el destino y el perfil para [`GET /api/recorridos`](#get-apirecorridos).
+
+```json
+{
+  "tipo": "RECORRIDO",
+  "origen": { "nombre": "Tu ubicación", "lat": -38.9555, "lon": -68.0951, "ubicacionActual": true, "enZona": true },
+  "destino": { "nombre": "Hospital de Área Programa Neuquén \"Bouquet Roldán\"", "lat": -38.9573, "lon": -68.0934, "ubicacionActual": false, "enZona": true },
+  "perfil": { "id": 1, "nombre": "Silla de ruedas" },
+  "descripcion": "Entendí: un recorrido a pie desde tu ubicación hasta Hospital de Área Programa Neuquén \"Bouquet Roldán\", para silla de ruedas.",
+  "registroIaId": 53
+}
+```
+
+- **Filtros:** un filtro que no aplica va en `null`. Las fechas son días (`AAAA-MM-DD`). Lo que la IA propone se valida contra las categorías activas, los estados del mapa y los barrios de [`GET /api/barrios`](#get-apibarrios), sin distinguir mayúsculas ni tildes. Lo que no está se **descarta** y se avisa al final de `descripcion`.
+- **Lugares** (`centro`, `origen`, `destino`), en este orden:
+  1. «Acá», «mi ubicación», «cerca mío»: la `ubicacion` del pedido, con `ubicacionActual: true`. Sin `ubicacion`, `lat` y `lon` vienen en `null` y `enZona` también: la app pide la ubicación del teléfono.
+  2. «La escuela más cercana», «un centro de salud»: el punto de interés de esa clase más cercano al otro punto del recorrido o a la `ubicacion`. Sin ninguno de los dos, uno de la zona piloto.
+  3. Un nombre: primero un punto de interés con todas esas palabras («escuela 132» encuentra «Escuela Primaria N° 132 "Ceferino Namuncurá"»), con los de la zona piloto primero; si no hay, la primera dirección que encuentra [`GET /api/geocodificacion`](#get-apigeocodificacion).
+  - `enZona` dice si el punto queda dentro de una zona piloto activa. Si no, la `descripcion` avisa que ahí no se calculan recorridos.
+  - Un lugar que no se encuentra (o si Nominatim falla) vuelve en `null` con un aviso, y la app deja elegirlo en la pantalla.
+- **Perfil:** el que nombró, de los activos de [`GET /api/perfiles-movilidad`](#get-apiperfiles-movilidad); si no nombró ninguno, el de la persona (la `descripcion` lo aclara); si no tiene, `null`.
+- Sin destino, la `descripcion` avisa que falta. Si el origen y el destino son el mismo lugar, también.
+- `descripcion` la arma el servidor con lo ya validado: nunca nombra algo descartado.
 - Cada llamada a la IA queda en `registro_ia` (tipo `CONSULTA_NATURAL`) con el usuario, salga bien o mal.
 
 | Status | Código | Cuándo |
 |---|---|---|
-| 400 | `DATOS_INVALIDOS` | Falta `texto`, no es un texto o tiene más de 500 caracteres |
+| 400 | `DATOS_INVALIDOS` | Falta `texto`, no es un texto o tiene más de 500 caracteres, o `ubicacion` no tiene `lat` y `lon` válidos |
 | 401 | `NO_AUTENTICADO` | Sin sesión |
-| 422 | `CONSULTA_NO_ENTENDIDA` | El texto está vacío, no es una pregunta sobre problemas de la vía pública, o la IA no respondió o respondió algo inválido. El mensaje sugiere usar los filtros: la app ofrece los filtros comunes. |
+| 422 | `CONSULTA_NO_ENTENDIDA` | El texto está vacío, no es un pedido sobre problemas de la vía pública ni sobre cómo llegar a un lugar, o la IA no respondió o respondió algo inválido. El mensaje sugiere usar los filtros: la app ofrece los filtros comunes. |
 
 ## Social
 El feed de publicaciones, los me gusta y los comentarios. **Leer es público**, como el mapa; con sesión (opcional), cada reporte dice si ya le diste me gusta (`yaMeGusta`) y cada comentario si es tuyo (`esMio`). **Dar me gusta y comentar** es solo de vecinos con sesión (#149). Van bajo `/api/social` para no chocar con las del operador: `POST /api/incidentes/:id/comentarios` es la bitácora, no un comentario público. Lo de cada **reporte** (una foto de un vecino) va aparte de lo del **incidente** (el problema en general).

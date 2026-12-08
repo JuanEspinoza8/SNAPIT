@@ -9,11 +9,14 @@ import 'filtros_mapa.dart';
 import 'modelos.dart';
 import 'repositorio_mapa.dart';
 
-Future<FiltrosMapa?> elegirFiltrosInterpretados(
+/// Lo que la persona confirmó: los filtros y, si quedó, dónde centrar el mapa.
+typedef ConsultaConfirmada = ({FiltrosMapa filtros, LugarConsultado? centro});
+
+Future<ConsultaConfirmada?> elegirFiltrosInterpretados(
   BuildContext context,
-  ConsultaInterpretada consulta,
+  MapaInterpretado consulta,
 ) {
-  return showModalBottomSheet<FiltrosMapa>(
+  return showModalBottomSheet<ConsultaConfirmada>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -27,7 +30,7 @@ enum _Campo { categoria, estado, desde, hasta, barrio }
 class _HojaFiltrosInterpretados extends ConsumerStatefulWidget {
   const _HojaFiltrosInterpretados(this.consulta);
 
-  final ConsultaInterpretada consulta;
+  final MapaInterpretado consulta;
 
   @override
   ConsumerState<_HojaFiltrosInterpretados> createState() =>
@@ -37,6 +40,7 @@ class _HojaFiltrosInterpretados extends ConsumerStatefulWidget {
 class _HojaFiltrosInterpretadosState
     extends ConsumerState<_HojaFiltrosInterpretados> {
   late FiltrosMapa _filtros = widget.consulta.filtros;
+  late LugarConsultado? _centro = widget.consulta.centro;
   _Campo? _editando;
 
   static final _primerDia = DateTime(2020);
@@ -61,6 +65,17 @@ class _HojaFiltrosInterpretadosState
             spacing: Espacio.sm,
             runSpacing: Espacio.sm,
             children: [
+              if (_centro case final centro?)
+                InputChip(
+                  avatar: const Icon(Icons.place_outlined),
+                  label: Text(
+                    'Cerca de: ${centro.etiqueta}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  deleteButtonTooltipMessage: 'No centrar el mapa ahí',
+                  onDeleted: () => setState(() => _centro = null),
+                ),
               if (_filtros.categoriaId case final id?)
                 InputChip(
                   label: Text(
@@ -68,8 +83,7 @@ class _HojaFiltrosInterpretadosState
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  onPressed: () =>
-                      setState(() => _editando = _Campo.categoria),
+                  onPressed: () => setState(() => _editando = _Campo.categoria),
                   onDeleted: () => setState(
                     () => _filtros = _filtros.copyWith(categoriaId: null),
                   ),
@@ -82,8 +96,9 @@ class _HojaFiltrosInterpretadosState
                     overflow: TextOverflow.ellipsis,
                   ),
                   onPressed: () => setState(() => _editando = _Campo.estado),
-                  onDeleted: () =>
-                      setState(() => _filtros = _filtros.copyWith(estado: null)),
+                  onDeleted: () => setState(
+                    () => _filtros = _filtros.copyWith(estado: null),
+                  ),
                 ),
               if (_filtros.barrio case final barrio?)
                 InputChip(
@@ -93,8 +108,9 @@ class _HojaFiltrosInterpretadosState
                     overflow: TextOverflow.ellipsis,
                   ),
                   onPressed: () => setState(() => _editando = _Campo.barrio),
-                  onDeleted: () =>
-                      setState(() => _filtros = _filtros.copyWith(barrio: null)),
+                  onDeleted: () => setState(
+                    () => _filtros = _filtros.copyWith(barrio: null),
+                  ),
                 ),
               if (_filtros.desde case final desde?)
                 InputChip(
@@ -124,7 +140,10 @@ class _HojaFiltrosInterpretadosState
             Padding(
               padding: const EdgeInsets.symmetric(vertical: Espacio.md),
               child: Text(
-                'Sin filtros: se mostrarán todos los incidentes de la zona.',
+                _centro == null
+                    ? 'Sin filtros: se mostrarán todos los incidentes de la zona.'
+                    : 'Sin filtros: se mostrarán todos los incidentes cerca de '
+                          '${_centro!.ubicacionActual ? 'tu ubicación' : _centro!.nombre}.',
                 style: tema.textTheme.bodyMedium,
               ),
             ),
@@ -135,7 +154,9 @@ class _HojaFiltrosInterpretadosState
           ],
           const SizedBox(height: Espacio.lg),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(_filtros),
+            onPressed: () => Navigator.of(
+              context,
+            ).pop<ConsultaConfirmada>((filtros: _filtros, centro: _centro)),
             child: const Text('Buscar con estos filtros'),
           ),
           const SizedBox(height: Espacio.sm),
@@ -160,37 +181,37 @@ class _HojaFiltrosInterpretadosState
     return switch (_editando!) {
       _Campo.categoria => _selectorCategoria(categorias),
       _Campo.estado => DropdownButtonFormField<EstadoVisible?>(
-          isExpanded: true,
-          initialValue: _filtros.estado,
-          decoration: const InputDecoration(labelText: 'Estado'),
-          items: [
-            const DropdownMenuItem(value: null, child: Text('Todos')),
-            for (final estado in EstadoVisible.values)
-              DropdownMenuItem(
-                value: estado,
-                child: Text(estado.etiqueta, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: (estado) =>
-              setState(() => _filtros = _filtros.copyWith(estado: estado)),
-        ),
+        isExpanded: true,
+        initialValue: _filtros.estado,
+        decoration: const InputDecoration(labelText: 'Estado'),
+        items: [
+          const DropdownMenuItem(value: null, child: Text('Todos')),
+          for (final estado in EstadoVisible.values)
+            DropdownMenuItem(
+              value: estado,
+              child: Text(estado.etiqueta, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: (estado) =>
+            setState(() => _filtros = _filtros.copyWith(estado: estado)),
+      ),
       _Campo.barrio => _selectorBarrio(barrios),
       _Campo.desde => CampoFecha(
-          etiqueta: 'Desde',
-          valor: _filtros.desde,
-          primerDia: _primerDia,
-          ultimoDia: _filtros.hasta ?? hoy,
-          alCambiar: (dia) =>
-              setState(() => _filtros = _filtros.copyWith(desde: dia)),
-        ),
+        etiqueta: 'Desde',
+        valor: _filtros.desde,
+        primerDia: _primerDia,
+        ultimoDia: _filtros.hasta ?? hoy,
+        alCambiar: (dia) =>
+            setState(() => _filtros = _filtros.copyWith(desde: dia)),
+      ),
       _Campo.hasta => CampoFecha(
-          etiqueta: 'Hasta',
-          valor: _filtros.hasta,
-          primerDia: _filtros.desde ?? _primerDia,
-          ultimoDia: hoy,
-          alCambiar: (dia) =>
-              setState(() => _filtros = _filtros.copyWith(hasta: dia)),
-        ),
+        etiqueta: 'Hasta',
+        valor: _filtros.hasta,
+        primerDia: _filtros.desde ?? _primerDia,
+        ultimoDia: hoy,
+        alCambiar: (dia) =>
+            setState(() => _filtros = _filtros.copyWith(hasta: dia)),
+      ),
     };
   }
 
@@ -223,8 +244,9 @@ class _HojaFiltrosInterpretadosState
               ),
           ],
           onChanged: categorias.hasValue
-              ? (id) =>
-                  setState(() => _filtros = _filtros.copyWith(categoriaId: id))
+              ? (id) => setState(
+                  () => _filtros = _filtros.copyWith(categoriaId: id),
+                )
               : null,
         ),
         if (categorias.hasError && !categorias.isLoading)
@@ -247,7 +269,9 @@ class _HojaFiltrosInterpretadosState
         DropdownButtonFormField<String?>(
           key: ValueKey(lista.length),
           isExpanded: true,
-          initialValue: lista.contains(_filtros.barrio) ? _filtros.barrio : null,
+          initialValue: lista.contains(_filtros.barrio)
+              ? _filtros.barrio
+              : null,
           decoration: InputDecoration(
             labelText: 'Barrio',
             helperText: switch (barrios) {
@@ -267,7 +291,7 @@ class _HojaFiltrosInterpretadosState
           ],
           onChanged: barrios.hasValue
               ? (barrio) =>
-                  setState(() => _filtros = _filtros.copyWith(barrio: barrio))
+                    setState(() => _filtros = _filtros.copyWith(barrio: barrio))
               : null,
         ),
         if (barrios.hasError && !barrios.isLoading)

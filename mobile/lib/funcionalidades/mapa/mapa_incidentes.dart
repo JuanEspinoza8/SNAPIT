@@ -16,6 +16,7 @@ import '../../config/entorno.dart';
 import '../feed/social.dart';
 import 'agrupar.dart';
 import 'barra_consulta.dart';
+import 'consulta_interpretada.dart';
 import 'estados.dart';
 import 'iconos_categoria.dart';
 import 'ficha_incidente.dart';
@@ -59,8 +60,13 @@ class MapaIncidentes extends ConsumerStatefulWidget {
   ConsumerState<MapaIncidentes> createState() => _MapaIncidentesState();
 }
 
-class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
+class _MapaIncidentesState extends ConsumerState<MapaIncidentes>
+    with TickerProviderStateMixin {
   final _controlador = MapController();
+
+  /// El lugar que nombró la última consulta («cerca del hospital»).
+  ({LatLng punto, String nombre})? _lugarConsultado;
+  AnimationController? _vuelo;
   var _filtros = const FiltrosMapa();
   Rectangulo? _vista;
   Timer? _espera;
@@ -72,6 +78,7 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
 
   @override
   void dispose() {
+    _vuelo?.dispose();
     _espera?.cancel();
     _controlador.dispose();
     super.dispose();
@@ -131,6 +138,57 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
     // Si mientras tanto la persona ya movió el mapa, no se lo cambiamos.
     if (!mounted || posicion == null || _movidoPorLaPersona) return;
     _controlador.move(posicion, _zoomUbicacion);
+  }
+
+  /// Centra el mapa en el lugar que nombró la consulta. «Acá» sin
+  /// coordenadas se lee del teléfono.
+  Future<void> _centrarEn(LugarConsultado lugar) async {
+    final punto = lugar.punto ?? await ref.read(ubicacionProvider).actual();
+    if (!mounted) return;
+    if (punto == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No pudimos leer tu ubicación: el mapa queda donde está.',
+          ),
+        ),
+      );
+      return;
+    }
+    _movidoPorLaPersona = true;
+    setState(
+      () => _lugarConsultado = lugar.ubicacionActual
+          ? null
+          : (punto: punto, nombre: lugar.nombre),
+    );
+    _volarA(punto, _zoomFoco);
+  }
+
+  /// Lleva la cámara al punto con un movimiento corto, para que se entienda
+  /// a dónde fue. Sin animaciones (accesibilidad), salta directo.
+  void _volarA(LatLng destino, double zoom) {
+    _vuelo?.dispose();
+    _vuelo = null;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controlador.move(destino, zoom);
+      return;
+    }
+    final camara = _controlador.camera;
+    final lat = Tween(begin: camara.center.latitude, end: destino.latitude);
+    final lon = Tween(begin: camara.center.longitude, end: destino.longitude);
+    final acercar = Tween(begin: camara.zoom, end: zoom);
+    final vuelo = _vuelo = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    final curva = CurvedAnimation(parent: vuelo, curve: Curves.easeInOutCubic);
+    vuelo.addListener(
+      () => _controlador.move(
+        LatLng(lat.evaluate(curva), lon.evaluate(curva)),
+        acercar.evaluate(curva),
+      ),
+    );
+    vuelo.forward();
   }
 
   Future<void> _abrirFiltros() async {
@@ -201,7 +259,11 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
           filtrosActivos: _filtros.cantidadActivos,
           alAbrirFiltros: _abrirFiltros,
         ),
-        BarraConsulta(filtrosActuales: _filtros, alAplicar: _aplicar),
+        BarraConsulta(
+          filtrosActuales: _filtros,
+          alAplicar: _aplicar,
+          alCentrar: _centrarEn,
+        ),
         _SelectorDia(elegido: _filtros.dia, alElegir: _elegirDia),
         if (error != null)
           _AvisoError(
@@ -237,6 +299,22 @@ class _MapaIncidentesState extends ConsumerState<MapaIncidentes> {
                       grupo.zoomParaAbrir.toDouble(),
                     ),
                   ),
+                  if (_lugarConsultado case final lugar?)
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: lugar.punto,
+                          width: altoTactil,
+                          height: altoTactil,
+                          // La punta del pin toca el lugar.
+                          alignment: Alignment.topCenter,
+                          child: Semantics(
+                            label: 'Lugar consultado: ${lugar.nombre}',
+                            child: const PinMapa(Icons.place),
+                          ),
+                        ),
+                      ],
+                    ),
                   const AtribucionOsm(),
                 ],
               ),
