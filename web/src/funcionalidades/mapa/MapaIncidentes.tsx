@@ -3,7 +3,6 @@ import L from 'leaflet';
 import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useQueries } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../../config/entorno.js';
 import type { RangoActivo } from '../../compartido/rango/Rango.js';
 import { useCliente } from '../../compartido/red/clienteContexto.js';
@@ -12,14 +11,13 @@ import { crearAgrupador, ZOOM_MAXIMO } from './agrupar.js';
 import { ESTADOS } from './estados.js';
 import { svgDeCategoria } from './iconosCategoria.js';
 import type { EstadoNavegacionMapa, PuntoMapa, Rectangulo } from './tipos.js';
+import { esZonaRoja } from './zonaRoja.js';
 
 /** Centro de Neuquén capital. */
 const CENTRO_INICIAL: [number, number] = [-38.9516, -68.0591];
 const ZOOM_INICIAL = 14;
 // Cerca, como la app al volver de reportar: se ve la cuadra.
 const ZOOM_FOCO = 17;
-/** Desde cuántos reportes un incidente es zona roja: muchos vecinos vieron lo mismo. */
-export const REPORTES_ZONA_ROJA = 3;
 /** Desde este zoom (la cuadra) cada reporte se ve en su lugar, con su foto. */
 export const ZOOM_PINES = 16;
 // Para no pedir los reportes de media ciudad: a lo sumo los de estos incidentes a la vista.
@@ -40,6 +38,8 @@ interface Props {
   alElegir: (id: number) => void;
   /** Varios incidentes tan juntos que acercando no se separan: se muestran en una lista. */
   alElegirVarios: (puntos: PuntoMapa[]) => void;
+  /** El pin de la foto de un vecino: abre las publicaciones de su incidente, en esa. */
+  alElegirReporte: (incidenteId: number, reporteId: number) => void;
 }
 
 function leerVista(mapa: L.Map): Vista {
@@ -79,7 +79,7 @@ function iconoPunto(punto: PuntoMapa) {
   // categoría: qué pasó (un fuego, un choque, un árbol), de un vistazo.
   const revision = punto.enRevision ? ' marcador-punto--revision' : '';
   // Muchos reportes de lo mismo: late en rojo. Lo de un día anterior que ya pasó, más tenue.
-  const zona = punto.cantidadReportes >= REPORTES_ZONA_ROJA ? ' marcador-punto--zona' : '';
+  const zona = esZonaRoja(punto) ? ' marcador-punto--zona' : '';
   const paso = punto.vigente === false ? ' marcador-punto--paso' : '';
   return L.divIcon({
     className: '',
@@ -102,9 +102,14 @@ function iconoFoto(fotoId: number) {
  * Al acercarse (la cuadra), los reportes de cada incidente a la vista, cada uno en su lugar con su foto: el mismo
  * incendio visto desde varios lados. Tocar uno abre esa publicación.
  */
-function PinesDeReportes({ puntos }: { puntos: PuntoMapa[] }) {
+function PinesDeReportes({
+  puntos,
+  alElegirReporte,
+}: {
+  puntos: PuntoMapa[];
+  alElegirReporte: Props['alElegirReporte'];
+}) {
   const cliente = useCliente();
-  const navegar = useNavigate();
   const consultas = useQueries({
     queries: puntos.map((punto) => ({
       queryKey: ['incidente', punto.id, 'reportes', 'mapa'],
@@ -128,7 +133,7 @@ function PinesDeReportes({ puntos }: { puntos: PuntoMapa[] }) {
           // Debajo del punto del incidente, que sigue abriendo la ficha.
           zIndexOffset={-500}
           title={`Foto de un vecino: ${puntos[i]!.categoriaNombre}. Ver la publicación`}
-          eventHandlers={{ click: () => void navegar(`/reporte/${reporte.id}`) }}
+          eventHandlers={{ click: () => alElegirReporte(puntos[i]!.id, reporte.id) }}
         />
       )),
   );
@@ -137,7 +142,7 @@ function PinesDeReportes({ puntos }: { puntos: PuntoMapa[] }) {
 /** La zona roja: un círculo que respira alrededor de lo que reportaron muchos. Crece con los reportes. */
 function ZonasRojas({ puntos }: { puntos: PuntoMapa[] }) {
   return puntos
-    .filter((punto) => punto.cantidadReportes >= REPORTES_ZONA_ROJA)
+    .filter(esZonaRoja)
     .map((punto) => (
       <Circle
         key={`zona-${punto.id}`}
@@ -182,7 +187,12 @@ function Rango({ rango, conFoco }: { rango: RangoActivo; conFoco: boolean }) {
   );
 }
 
-function Marcadores({ puntos, alElegir, alElegirVarios }: Omit<Props, 'alCambiarVista' | 'foco' | 'rango'>) {
+function Marcadores({
+  puntos,
+  alElegir,
+  alElegirVarios,
+  alElegirReporte,
+}: Omit<Props, 'alCambiarVista' | 'foco' | 'rango'>) {
   const mapa = useMap();
   const [vista, setVista] = useState<Vista>(() => leerVista(mapa));
   useMapEvents({ moveend: () => setVista(leerVista(mapa)) });
@@ -199,7 +209,7 @@ function Marcadores({ puntos, alElegir, alElegirVarios }: Omit<Props, 'alCambiar
 
   return [
     <ZonasRojas key="zonas" puntos={puntos} />,
-    <PinesDeReportes key="pines" puntos={conPines} />,
+    <PinesDeReportes key="pines" puntos={conPines} alElegirReporte={alElegirReporte} />,
     ...elementos.map((elemento) => {
       if (elemento.tipo === 'grupo') {
         return (
@@ -239,7 +249,15 @@ function Marcadores({ puntos, alElegir, alElegirVarios }: Omit<Props, 'alCambiar
   ];
 }
 
-export function MapaIncidentes({ puntos, foco, rango, alCambiarVista, alElegir, alElegirVarios }: Props) {
+export function MapaIncidentes({
+  puntos,
+  foco,
+  rango,
+  alCambiarVista,
+  alElegir,
+  alElegirVarios,
+  alElegirReporte,
+}: Props) {
   return (
     <MapContainer
       center={foco ? [foco.lat, foco.lon] : CENTRO_INICIAL}
@@ -254,7 +272,12 @@ export function MapaIncidentes({ puntos, foco, rango, alCambiarVista, alElegir, 
       />
       <SeguirVista alCambiar={alCambiarVista} />
       {rango && <Rango rango={rango} conFoco={Boolean(foco)} />}
-      <Marcadores puntos={puntos} alElegir={alElegir} alElegirVarios={alElegirVarios} />
+      <Marcadores
+        puntos={puntos}
+        alElegir={alElegir}
+        alElegirVarios={alElegirVarios}
+        alElegirReporte={alElegirReporte}
+      />
     </MapContainer>
   );
 }

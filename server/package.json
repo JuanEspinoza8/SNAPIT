@@ -14,6 +14,7 @@
     "semilla": "tsx src/semilla/index.ts",
     "semilla:social": "tsx src/semilla/social.ts",
     "demo:reportes": "tsx src/semilla/demo.ts",
+    "demo:quitar": "tsx src/semilla/demo.ts --quitar",
     "importar:puntos": "tsx scripts/importarPuntos.ts",
     "importar:red": "tsx scripts/importarRed.ts",
     "vincular:incidentes": "tsx scripts/vincularIncidentes.ts",

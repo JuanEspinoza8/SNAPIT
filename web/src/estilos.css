@@ -453,3 +453,32 @@ body {
     opacity: 1;
   }
 }
+
+/* El carrusel de la zona roja (ModalIncidente): cada publicación ocupa casi todo el ancho y las de los costados
+   asoman detrás, más chicas. Flota sobre el fondo oscurecido en los dos temas: los puntitos van en blanco. */
+.carrusel-incidente .carrusel-incidente__tarjeta {
+  width: 82%;
+}
+/* En pantallas grandes, lo más grande que se pueda: hasta el 62 % del ancho, sin pasarse del alto de la
+   pantalla (la foto es 16:9 y debajo van los puntitos). */
+@media (min-width: 768px) {
+  .carrusel-incidente .carrusel-incidente__tarjeta {
+    width: min(62%, 64rem, calc((100dvh - 9rem) * 16 / 9));
+  }
+}
+.carrusel-incidente .swiper-slide:not(.swiper-slide-active) {
+  filter: brightness(0.85);
+}
+.carrusel-incidente__puntos .swiper-pagination-bullet {
+  background-color: var(--color-sobre-velo);
+  opacity: 0.4;
+}
+.carrusel-incidente__puntos .swiper-pagination-bullet-active {
+  opacity: 1;
+}
+
+/* Una zona que se desplaza dentro de otra (los comentarios al lado de la foto): la barra, fina y discreta. */
+.scroll-fino {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-borde) transparent;
+}

@@ -25,7 +25,7 @@ export const MARCADO_PARA_DESESTIMAR = (r: Prisma.Sql = Prisma.raw('r')) => Pris
  * Un temporal cuya vigencia ya pasó cuenta como caducado aunque todavía no se haya marcado. Tampoco uno que tiene
  * reportes marcados para desestimar (MARCADO_PARA_DESESTIMAR) y ninguno más que se vea: los eliminados por su autor
  * no cuentan. Uno sin reportes sí se ve.
- * Va con el alias `i`. La usan también las fotos públicas (reportes/repositorio.ts).
+ * Va con el alias `i`.
  */
 export const INCIDENTE_VISIBLE = Prisma.sql`
   i.estado <> 'DESESTIMADO'
@@ -49,7 +49,8 @@ export const DIAS_DE_HISTORIAL = 7;
 /**
  * Lo que se puede leer aunque ya no esté en el mapa: como INCIDENTE_VISIBLE, pero también lo que caducó o se le
  * venció la vigencia en los últimos DIAS_DE_HISTORIAL días. Así se puede volver a un día anterior y ver qué pasó
- * (la ficha, sus fotos y sus comentarios). Solo para leer: comentar, seguir o confirmar piden que esté vigente.
+ * (la ficha, sus fotos y sus comentarios; las fotos públicas las sirve reportes/repositorio.ts con esta misma regla).
+ * Solo para leer: comentar, seguir o confirmar piden que esté vigente.
  * Va con el alias `i`.
  */
 export const INCIDENTE_CONSULTABLE = Prisma.sql`

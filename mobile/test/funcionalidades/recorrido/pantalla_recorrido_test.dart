@@ -511,4 +511,78 @@ void main() {
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     semantica.dispose();
   });
+
+  testWidgets(
+    'un recorrido pedido con palabras en el mapa llega cargado y se calcula',
+    (tester) async {
+      final servidor = _ServidorConConsulta();
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      guardarSesion();
+      await abrirApp(tester, servidor, ubicacion: UbicacionFalsa(origenEnZona));
+      await tocar(tester, find.text('Mapa'));
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Preguntá o pedí un recorrido'),
+        '¿Cómo llego a la escuela 132 con bastón?',
+      );
+      await tocar(tester, find.byTooltip('Buscar'));
+      await tocar(tester, find.text('Ver el recorrido'));
+
+      // «Acá» llegó sin coordenadas: la pantalla leyó la ubicación del
+      // teléfono, y usó el perfil pedido en vez del del usuario.
+      expect(servidor.consultasRecorrido.single, {
+        'origen': puntoApi(origenEnZona),
+        'destino': puntoApi(destinoEnZona),
+        'perfilId': '2',
+      });
+      expect(find.text(_descripcionPedido), findsOneWidget);
+      expect(find.text('Bastón o andador'), findsOneWidget);
+      expect(find.byType(PolylineLayer), findsOneWidget);
+
+      // El cartel ocupa dos renglones para no achicar el mapa; tocándolo se
+      // lee entero.
+      Text cartel() => tester.widget<Text>(find.text(_descripcionPedido));
+      expect(cartel().maxLines, 2);
+      await tocar(tester, find.text(_descripcionPedido));
+      expect(cartel().maxLines, isNull);
+
+      await tocar(tester, find.byTooltip('Ocultar'));
+      expect(find.text(_descripcionPedido), findsNothing);
+    },
+  );
+}
+
+const _descripcionPedido =
+    'Entendí: un recorrido a pie desde tu ubicación hasta Escuela Primaria '
+    'N° 132, para bastón o andador.';
+
+/// El de recorridos, que además interpreta una consulta como un pedido de
+/// recorrido a la Escuela 132 con bastón.
+class _ServidorConConsulta extends ServidorDeRecorridos {
+  @override
+  Future<ResponseBody> Function(RequestOptions pedido) get responder =>
+      (pedido) => pedido.path == '/consultas/interpretar'
+      ? json(200, {
+          'tipo': 'RECORRIDO',
+          'origen': {
+            'nombre': 'Tu ubicación',
+            'lat': null,
+            'lon': null,
+            'ubicacionActual': true,
+            'enZona': null,
+          },
+          'destino': {
+            'nombre': 'Escuela Primaria N° 132',
+            'lat': destinoEnZona.latitude,
+            'lon': destinoEnZona.longitude,
+            'ubicacionActual': false,
+            'enZona': true,
+          },
+          'perfil': {'id': 2, 'nombre': 'Bastón o andador'},
+          'descripcion': _descripcionPedido,
+          'registroIaId': 9,
+        })
+      : super.responder(pedido);
 }

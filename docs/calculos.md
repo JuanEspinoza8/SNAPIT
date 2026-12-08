@@ -10,7 +10,7 @@ Si cambiás un valor en `server/src/semilla/datos.ts`, actualizalo también acá
 
 ## Catálogo
 
-**Organismo:** Municipalidad de Neuquén, con las áreas **Bacheo**, **Veredas**, **Alumbrado**, **Obras**, **Arbolado**, **Desagües**, **Higiene urbana**, **Tránsito** y **Atención general** (lo que no encaja en otra: el operador lo reclasifica).
+**Organismo:** Municipalidad de Neuquén, con las áreas **Bacheo**, **Veredas**, **Alumbrado**, **Obras**, **Arbolado**, **Desagües**, **Higiene urbana**, **Tránsito**, **Defensa Civil** y **Atención general** (lo que no encaja en otra: el operador lo reclasifica).
 
 ### Categorías
 
@@ -34,6 +34,8 @@ Si cambiás un valor en `server/src/semilla/datos.ts`, actualizalo también acá
 | Semáforo que no funciona | Tránsito | Temporal | 7 días | 1,60 |
 | Señal de tránsito caída o faltante | Tránsito | Permanente | — | 1,10 |
 | Senda peatonal despintada | Tránsito | Permanente | — | 1,00 |
+| Choque o accidente de tránsito | Tránsito | Temporal | 1 día | 1,60 |
+| Incendio | Defensa Civil | Temporal | 1 día | 2,00 |
 | Otro problema en la vía pública | Atención general | Permanente | — | 1,00 |
 
 - **Vigencia temporal:** el incidente vence `dias_caducidad_default` días después de creado o de que el operador le cambió la categoría (si la categoría no los define, `vigencia.dias_default`; si ese parámetro falta o no es un entero positivo, 30 días y un aviso en el log). Cuando un vecino confirma que el problema sigue, la vigencia se renueva: `vigente_hasta = max(vigente_hasta, ahora + días)`, con los mismos días. Confirmar nunca la acorta (cambiar la categoría sí puede: la vigencia nueva cuenta desde el cambio), y un permanente no cambia (#154, `vigenciaRenovada` en `server/src/modulos/incidentes/calculo.ts`). Uno resuelto, desestimado, caducado o vencido no se puede confirmar: un temporal vencido no revive.
@@ -68,6 +70,8 @@ Para calcular recorridos accesibles, cada problema afecta distinto según quién
 | Semáforo que no funciona | 2,0 | 2,5 | 1,5 | 3,0 |
 | Señal de tránsito caída o faltante | 1,0 | 1,0 | 1,0 | 1,0 |
 | Senda peatonal despintada | 1,2 | 1,3 | 1,2 | 2,0 |
+| Choque o accidente de tránsito | 2,0 | 2,0 | 2,0 | 2,5 |
+| Incendio | ⛔ | ⛔ | ⛔ | ⛔ |
 | Otro problema en la vía pública | 1,2 | 1,2 | 1,2 | 1,2 |
 
 **Lo que está en la calzada no le estorba a quien camina por la vereda** (decisión del 07/12). La red usa la calle como aproximación de sus dos veredas («Red peatonal»), así que un incidente a mitad de cuadra queda pegado a la cuadra entera. «Pozo en la calzada» le cobraba ×3 a la silla por un pozo que no pisa, y «Señal de tránsito caída o faltante» es un problema de quien maneja (un cartel caído que tapa la vereda es «Obstáculo en la vereda»): las dos van en 1,0. El semáforo, la senda peatonal y el desagüe o la calle anegada se quedan como estaban: casi siempre están en la esquina, donde se cruza. La tapa de cámara, el árbol caído, la pérdida de agua y la basura pueden estar en la calle o en la vereda, y la categoría no dice dónde: es más seguro que cuenten.
