@@ -115,6 +115,15 @@ const servidor = setupServer(
       ],
     }),
   ),
+  http.get('*/api/incidentes/2', () =>
+    HttpResponse.json({
+      ...punto(2, 'RESUELTO'),
+      categoria: { id: 3, nombre: 'Cordón sin rampa' },
+      cantidadVecinos: 1,
+      direccion: null,
+      fotos: [{ id: 7, url: '/api/fotos/7' }],
+    }),
+  ),
 );
 
 beforeAll(() => servidor.listen());
@@ -228,16 +237,52 @@ describe('mapa público', () => {
     expect(await screen.findByText('2 incidentes en esta zona')).toBeInTheDocument();
   });
 
-  it('al tocar un punto abre el modal con la foto del vecino, que lleva a su publicación', async () => {
+  it('al tocar un punto en revisión abre la ficha con el estado escrito, los vecinos y las fotos', async () => {
     const usuario = userEvent.setup();
     renderRuta('/mapa', <PaginaMapa />);
 
     await usuario.click(await screen.findByRole('button', { name: 'Punto 1' }));
 
+    // Todavía no tiene publicaciones verificadas: no hay carrusel que mostrar.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const ficha = await screen.findByRole('complementary', { name: 'Ficha del incidente' });
+    expect(await within(ficha).findByRole('heading', { name: 'Cordón sin rampa' })).toBeInTheDocument();
+    expect(within(ficha).getByText('En revisión')).toBeInTheDocument();
+    expect(within(ficha).getByText('2')).toBeInTheDocument();
+    expect(within(ficha).getByText('1 de octubre de 2026')).toBeInTheDocument();
+    expect(within(ficha).getByRole('link', { name: 'Ver detalle' })).toHaveAttribute('href', '/incidente/1');
+    expect(
+      within(ficha)
+        .getAllByRole('img')
+        .map((foto) => foto.getAttribute('src')),
+    ).toEqual(['http://localhost:3000/api/fotos/7', 'http://localhost:3000/api/fotos/8']);
+
+    await usuario.click(within(ficha).getByRole('button', { name: 'Cerrar la ficha' }));
+    expect(screen.queryByRole('complementary', { name: 'Ficha del incidente' })).not.toBeInTheDocument();
+  });
+
+  it('si el problema no tiene ninguna publicación con foto, abre la ficha en lugar del modal', async () => {
+    servidor.use(http.get('*/api/social/incidentes/2/reportes', () => HttpResponse.json({ reportes: [] })));
+    const usuario = userEvent.setup();
+    renderRuta('/mapa', <PaginaMapa />);
+
+    await usuario.click(await screen.findByRole('button', { name: 'Punto 2' }));
+
+    const ficha = await screen.findByRole('complementary', { name: 'Ficha del incidente' });
+    expect(await within(ficha).findByText('Resuelto')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('al tocar un punto con publicaciones abre el modal con la foto del vecino, que lleva a su publicación', async () => {
+    const usuario = userEvent.setup();
+    renderRuta('/mapa', <PaginaMapa />);
+
+    await usuario.click(await screen.findByRole('button', { name: 'Punto 2' }));
+
     // La ventana se llama como el problema; adentro, solo la foto con su descripción.
     const modal = await screen.findByRole('dialog', { name: 'Cordón sin rampa' });
     const publicacion = await within(modal).findByRole('link', { name: /Ver la publicación de Vecino 1/ });
-    expect(publicacion).toHaveAttribute('href', '/reporte/100');
+    expect(publicacion).toHaveAttribute('href', '/reporte/200');
     expect(within(modal).getByText('La rampa está tapada')).toBeInTheDocument();
     // En los tests la API es http://localhost:3000/api (vite.config.ts); en el navegador, /api.
     expect(publicacion.querySelector('img')).toHaveAttribute('src', 'http://localhost:3000/api/fotos/7');
@@ -321,7 +366,9 @@ describe('mapa público', () => {
 
     await usuario.click(opciones[0]!);
 
-    expect(await screen.findByRole('dialog', { name: 'Cordón sin rampa' })).toBeInTheDocument();
+    // El primero está en revisión: abre su ficha en el lugar de la lista.
+    const ficha = await screen.findByRole('complementary', { name: 'Ficha del incidente' });
+    expect(await within(ficha).findByText('2')).toBeInTheDocument();
     expect(
       screen.queryByRole('complementary', { name: 'Incidentes en el mismo lugar' }),
     ).not.toBeInTheDocument();

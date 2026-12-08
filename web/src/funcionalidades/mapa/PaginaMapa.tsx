@@ -10,6 +10,7 @@ import { parametroCerca, useRango } from '../../compartido/rango/Rango.js';
 import { useIncidentes } from './consultas.js';
 import { nombreDelDia } from './dias.js';
 import { ESTADOS } from './estados.js';
+import { FichaIncidente } from './FichaIncidente.js';
 import { FiltrosMapa } from './FiltrosMapa.js';
 import { ListaIncidentes } from './ListaIncidentes.js';
 import { MapaIncidentes, type Vista } from './MapaIncidentes.js';
@@ -20,10 +21,13 @@ const ModalIncidente = lazy(() => import('./ModalIncidente.js').then((m) => ({ d
 
 /**
  * Lo que se abre al tocar el mapa: el modal con las publicaciones del problema (desde el pin de una foto, parado
- * en esa) o, a la derecha, la lista de varios incidentes superpuestos.
+ * en esa) o, a la derecha, la ficha de uno que todavía no tiene publicaciones o la lista de varios superpuestos.
  */
 type Seleccion =
-  { tipo: 'lista'; puntos: PuntoMapa[] } | { tipo: 'modal'; id: number; reporteId?: number } | null;
+  | { tipo: 'ficha'; id: number }
+  | { tipo: 'lista'; puntos: PuntoMapa[] }
+  | { tipo: 'modal'; id: number; reporteId?: number }
+  | null;
 
 /** Mapa público (F03): se ve sin iniciar sesión. */
 export function PaginaMapa() {
@@ -38,7 +42,18 @@ export function PaginaMapa() {
   const incidentes = useIncidentes(filtros, rectangulo, parametroCerca(rango));
 
   const alCambiarVista = useCallback((vista: Vista) => setRectangulo(vista.rectangulo), []);
-  const abrirModal = useCallback((id: number) => setSeleccion({ tipo: 'modal', id }), []);
+  // En revisión todavía no hay publicaciones verificadas: se abre la ficha, con su estado y sus fotos.
+  const abrir = useCallback(
+    (id: number) => {
+      const enRevision = incidentes.data?.find((punto) => punto.id === id)?.enRevision;
+      setSeleccion(enRevision ? { tipo: 'ficha', id } : { tipo: 'modal', id });
+    },
+    [incidentes.data],
+  );
+  const pasarAFicha = useCallback(
+    () => setSeleccion((actual) => (actual?.tipo === 'modal' ? { tipo: 'ficha', id: actual.id } : actual)),
+    [],
+  );
   const abrirEnReporte = useCallback(
     (id: number, reporteId: number) => setSeleccion({ tipo: 'modal', id, reporteId }),
     [],
@@ -133,7 +148,7 @@ export function PaginaMapa() {
               foco={foco}
               rango={rango}
               alCambiarVista={alCambiarVista}
-              alElegir={abrirModal}
+              alElegir={abrir}
               alElegirReporte={abrirEnReporte}
               alElegirVarios={abrirLista}
             />
@@ -144,16 +159,22 @@ export function PaginaMapa() {
                 id={seleccion.id}
                 reporteInicial={seleccion.reporteId}
                 alCerrar={() => setSeleccion(null)}
+                alNoHaberPublicaciones={pasarAFicha}
               />
             </Suspense>
           )}
-          {seleccion?.tipo === 'lista' && (
+          {(seleccion?.tipo === 'ficha' || seleccion?.tipo === 'lista') && (
             <div className="lg:absolute lg:right-3 lg:top-3 lg:z-[1100] lg:max-h-[calc(100%-1.5rem)] lg:w-80 lg:overflow-y-auto lg:rounded-lg lg:shadow-xl">
-              <ListaIncidentes
-                puntos={seleccion.puntos}
-                alElegir={abrirModal}
-                alCerrar={() => setSeleccion(null)}
-              />
+              {seleccion.tipo === 'ficha' && (
+                <FichaIncidente id={seleccion.id} alCerrar={() => setSeleccion(null)} />
+              )}
+              {seleccion.tipo === 'lista' && (
+                <ListaIncidentes
+                  puntos={seleccion.puntos}
+                  alElegir={abrir}
+                  alCerrar={() => setSeleccion(null)}
+                />
+              )}
             </div>
           )}
         </div>

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Swiper as InstanciaSwiper } from 'swiper';
 import { A11y, EffectCoverflow, Keyboard, Pagination } from 'swiper/modules';
@@ -29,18 +29,25 @@ interface Props {
   /** Desde el pin de una foto: el carrusel arranca en esa publicación. */
   reporteInicial?: number;
   alCerrar: () => void;
+  /** No tiene ninguna publicación verificada con foto: el mapa muestra la ficha en su lugar. */
+  alNoHaberPublicaciones: () => void;
 }
 
 /**
- * Lo que se abre al tocar un punto de la zona roja (muchos vecinos reportaron lo mismo): el problema visto por
- * cada uno, en un carrusel de sus publicaciones, de la primera a la última. Tocar la del centro abre esa
- * publicación; tocar una de los costados la trae al centro.
+ * Lo que se abre al tocar un punto del mapa que ya tiene publicaciones: el problema visto por cada vecino, en un
+ * carrusel de sus publicaciones, de la primera a la última. Tocar la del centro abre esa publicación; tocar una
+ * de los costados la trae al centro.
  */
-export function ModalIncidente({ id, reporteInicial, alCerrar }: Props) {
+export function ModalIncidente({ id, reporteInicial, alCerrar, alNoHaberPublicaciones }: Props) {
   // La ficha solo pone el nombre de la ventana para los lectores de pantalla: «Incendio».
   const ficha = useFicha(id);
   const reportes = useReportesDeIncidente(id);
   const titulo = ficha.data?.categoria.nombre ?? 'Publicaciones del problema';
+  const sinPublicaciones = reportes.data !== undefined && !reportes.data.some((r) => r.fotos.length > 0);
+
+  useEffect(() => {
+    if (sinPublicaciones) alNoHaberPublicaciones();
+  }, [sinPublicaciones, alNoHaberPublicaciones]);
 
   return (
     <Modal titulo={titulo} ancho="max-w-[min(96vw,110rem)]" sinMarco alCerrar={alCerrar}>
@@ -80,14 +87,7 @@ export function ModalIncidente({ id, reporteInicial, alCerrar }: Props) {
           </div>
         )}
 
-        {reportes.data && reportes.data.length > 0 && (
-          <Carrusel reportes={reportes.data} inicial={reporteInicial} />
-        )}
-        {reportes.data?.length === 0 && (
-          <p className="text-center text-sm text-sobre-velo/80">
-            Todavía no hay publicaciones verificadas de este problema.
-          </p>
-        )}
+        {reportes.data && !sinPublicaciones && <Carrusel reportes={reportes.data} inicial={reporteInicial} />}
       </div>
     </Modal>
   );
