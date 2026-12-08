@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,19 +12,26 @@ import '../../compartido/red/error_api.dart';
 import '../../compartido/rutas/rutas_app.dart';
 import '../../compartido/sesion/sesion.dart';
 import '../../compartido/tema/tema_app.dart';
-import '../mapa/iconos_categoria.dart';
 import '../mapa/mapa_incidentes.dart';
 import '../mapa/ubicacion.dart';
 import '../reportar/pantalla_elegir_punto.dart';
 import 'buscar_lugar.dart';
+import 'hoja_recorrido.dart';
 import 'modelos.dart';
+import 'presentacion_recorrido.dart';
 import 'repositorio_recorrido.dart';
 
 enum _Forma { ubicacion, mapa, direccion }
 
+/// Cuánto ocupa la hoja del resultado sobre el mapa: al aparecer, plegada y
+/// estirada, como fracción del alto del mapa.
+const _hojaInicial = 0.42;
+const _hojaMinima = 0.16;
+const _hojaMaxima = 0.9;
+
 /// Recorrido peatonal accesible (F11): origen, destino y perfil de movilidad.
-/// El servidor calcula el camino que evita lo intransitable para ese perfil;
-/// cambiar el perfil vuelve a pedirlo.
+/// El servidor calcula el camino que evita lo intransitable para ese perfil y
+/// el más corto para comparar; cambiar el perfil vuelve a pedirlo.
 class PantallaRecorrido extends ConsumerStatefulWidget {
   const PantallaRecorrido({super.key});
 
@@ -32,6 +41,7 @@ class PantallaRecorrido extends ConsumerStatefulWidget {
 
 class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
   final _controlador = MapController();
+  final _hoja = DraggableScrollableController();
   var _mapaListo = false;
   PuntoElegido? _origen;
   PuntoElegido? _destino;
@@ -44,9 +54,19 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
   /// El último recorrido que se encuadró en el mapa.
   Recorrido? _encuadrado;
 
+  /// El último recorrido que se mostró en la hoja.
+  Recorrido? _mostrado;
+
+  /// Si se está mirando el más corto en vez del recomendado.
+  var _verMasCorto = false;
+
+  /// El alto del mapa, para que el encuadre no quede debajo de la hoja.
+  var _altoMapa = 0.0;
+
   @override
   void dispose() {
     _controlador.dispose();
+    _hoja.dispose();
     super.dispose();
   }
 
@@ -62,14 +82,40 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
     if (_mapaListo && puntos.isNotEmpty) _encuadrar(puntos);
   }
 
-  void _encuadrar(List<LatLng> puntos) {
+  void _encuadrar(List<LatLng> puntos, {bool conHoja = false}) {
+    if (!_mapaListo || puntos.isEmpty) return;
     _controlador.fitCamera(
       CameraFit.coordinates(
         coordinates: puntos,
-        padding: const EdgeInsets.all(Espacio.xxl),
+        padding: EdgeInsets.fromLTRB(
+          Espacio.xxl,
+          Espacio.xxl,
+          Espacio.xxl,
+          Espacio.xxl + (conHoja ? _altoMapa * _hojaInicial : 0),
+        ),
         maxZoom: 18,
       ),
     );
+  }
+
+  /// Lleva el mapa hasta el problema y pliega la hoja para que se vea.
+  void _irAlProblema(ProblemaCamino problema) {
+    final punto = problema.punto;
+    if (punto == null || !_mapaListo) return;
+    _controlador.move(punto, 18);
+    if (_hoja.isAttached) {
+      _hoja.animateTo(
+        _hojaMinima + 0.06,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  void _elegirCamino(bool masCorto, Recorrido recorrido) {
+    setState(() => _verMasCorto = masCorto);
+    final camino = masCorto ? recorrido.masCorto : recorrido.recomendado;
+    if (camino != null) _encuadrar(camino.traza, conHoja: true);
   }
 
   /// Donde arranca el mapa para marcar un punto: el ya elegido o la zona.
@@ -188,6 +234,10 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
     final perfilId =
         _perfilElegido ??
         (lista.any((perfil) => perfil.id == delUsuario) ? delUsuario : null);
+    final perfil = [
+      for (final cada in lista)
+        if (cada.id == perfilId) cada.nombre,
+    ].firstOrNull;
 
     final (origen, destino) = (_origen, _destino);
     final consulta = origen == null || destino == null || perfilId == null
@@ -196,16 +246,29 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
     final recorrido = consulta == null
         ? null
         : ref.watch(recorridoProvider(consulta));
-    final camino = recorrido?.value;
-    final fijos = Theme.of(context).extension<ColoresFijos>()!;
+    final resultado = recorrido?.value;
+    // Un recorrido nuevo arranca mostrando el recomendado.
+    if (resultado != null && !identical(resultado, _mostrado)) {
+      _mostrado = resultado;
+      _verMasCorto = false;
+    }
 
-    // Cada recorrido nuevo se encuadra una vez; después la persona mueve el
-    // mapa como quiera.
-    if (camino != null && !identical(camino, _encuadrado) && _mapaListo) {
-      _encuadrado = camino;
-      final puntos = [...camino.traza, origen!.punto, destino!.punto];
+    final verMasCorto = _verMasCorto && resultado?.masCorto != null;
+    final elegido = verMasCorto ? resultado!.masCorto : resultado?.recomendado;
+    final otro = verMasCorto ? resultado!.recomendado : resultado?.masCorto;
+
+    // Cada recorrido nuevo se encuadra una vez, con los dos caminos; después
+    // la persona mueve el mapa como quiera.
+    if (resultado != null && !identical(resultado, _encuadrado) && _mapaListo) {
+      _encuadrado = resultado;
+      final puntos = [
+        ...resultado.recomendado.traza,
+        ...?resultado.masCorto?.traza,
+        origen!.punto,
+        destino!.punto,
+      ];
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _encuadrar(puntos);
+        if (mounted) _encuadrar(puntos, conHoja: true);
       });
     }
 
@@ -223,7 +286,7 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
           perfilId: perfilId,
           alElegirPerfil: (id) => setState(() => _perfilElegido = id),
           alReintentarPerfiles: () => ref.invalidate(perfilesProvider),
-          resultado: _Resultado(
+          resultado: _Estado(
             recorrido: recorrido,
             falta: _queFalta(perfilId),
             alReintentar: consulta == null
@@ -240,72 +303,103 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
             ),
           ),
         Expanded(
-          child: Stack(
-            children: [
-              Semantics(
-                label:
-                    'Mapa del recorrido. La zona piloto, donde se pueden '
-                    'pedir recorridos, tiene borde gris.',
-                child: FlutterMap(
-                  mapController: _controlador,
-                  options: MapOptions(
-                    initialCenter: centroInicial,
-                    initialZoom: 14,
-                    minZoom: 12,
-                    maxZoom: 19,
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                    ),
-                    onMapReady: _alEstarListo,
-                  ),
-                  children: [
-                    const CapaOsm(),
-                    if (zonas.value case final zonas?)
-                      CapaZonas([for (final zona in zonas) zona.contorno]),
-                    if (camino != null)
-                      PolylineLayer(
-                        polylines: [
-                          Polyline(
-                            points: camino.traza,
-                            color: fijos.marcadorTrazo,
-                            strokeWidth: 6,
-                            borderColor: fijos.marcadorBorde,
-                            borderStrokeWidth: 2,
-                          ),
-                        ],
+          child: LayoutBuilder(
+            builder: (contexto, limites) {
+              _altoMapa = limites.maxHeight;
+              return Stack(
+                children: [
+                  Semantics(
+                    label:
+                        'Mapa del recorrido. La zona piloto, donde se pueden '
+                        'pedir recorridos, tiene borde gris.',
+                    child: FlutterMap(
+                      mapController: _controlador,
+                      options: MapOptions(
+                        initialCenter: centroInicial,
+                        initialZoom: 14,
+                        minZoom: 12,
+                        maxZoom: 19,
+                        interactionOptions: const InteractionOptions(
+                          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                        ),
+                        onMapReady: _alEstarListo,
                       ),
-                    MarkerLayer(
-                      markers: [
-                        // Lo que el recorrido esquivó, con el ícono de su
-                        // categoría: se ve por qué da la vuelta.
-                        for (final evitado in camino?.evitados ?? const [])
-                          Marker(
-                            point: evitado.punto,
-                            width: altoTactil,
-                            height: altoTactil,
-                            child: Semantics(
-                              label: 'Evitado: ${evitado.categoria}',
-                              child: _MarcaEvitado(evitado.categoria),
-                            ),
+                      children: [
+                        const CapaOsm(),
+                        if (zonas.value case final zonas?)
+                          CapaZonas([for (final zona in zonas) zona.contorno]),
+                        if (elegido != null)
+                          _CapaCaminos(
+                            elegido: elegido,
+                            otro: otro,
+                            origen: origen!.punto,
+                            destino: destino!.punto,
+                            evitados: verMasCorto
+                                ? const []
+                                : resultado?.masCorto?.evitados ?? const [],
                           ),
-                        if (origen != null)
-                          _marca(origen.punto, Icons.trip_origin, 'Origen'),
-                        if (destino != null)
-                          _marca(destino.punto, Icons.place, 'Destino'),
+                        if (elegido != null)
+                          _MarcasDelRecorrido(
+                            elegido: elegido,
+                            otro: otro,
+                            extremos: [origen!.punto, destino!.punto],
+                            evitados: verMasCorto
+                                ? const []
+                                : resultado?.masCorto?.evitados ?? const [],
+                            alElegirOtro: () =>
+                                _elegirCamino(!verMasCorto, resultado!),
+                          ),
+                        MarkerLayer(
+                          markers: [
+                            if (origen != null)
+                              _marca(
+                                origen.punto,
+                                const _MarcaOrigen(),
+                                'Origen',
+                              ),
+                            if (destino != null)
+                              _marca(
+                                destino.punto,
+                                const _MarcaDestino(),
+                                'Destino',
+                              ),
+                          ],
+                        ),
+                        const AtribucionOsm(),
                       ],
                     ),
-                    const AtribucionOsm(),
-                  ],
-                ),
-              ),
-              if (recorrido?.isLoading ?? false)
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: LinearProgressIndicator(),
-                ),
-            ],
+                  ),
+                  if (recorrido?.isLoading ?? false)
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: LinearProgressIndicator(),
+                    ),
+                  if (resultado != null && perfil != null)
+                    DraggableScrollableSheet(
+                      key: ObjectKey(resultado),
+                      controller: _hoja,
+                      initialChildSize: _hojaInicial,
+                      minChildSize: _hojaMinima,
+                      maxChildSize: _hojaMaxima,
+                      snap: true,
+                      snapSizes: const [_hojaInicial],
+                      builder: (contexto, desplazamiento) => HojaRecorrido(
+                        recorrido: resultado,
+                        perfil: perfil,
+                        verMasCorto: verMasCorto,
+                        alElegirCamino: (masCorto) =>
+                            _elegirCamino(masCorto, resultado),
+                        alTocarProblema: _irAlProblema,
+                        alVerIncidente: (id) =>
+                            context.push(Rutas.incidente(id)),
+                        desplazamiento: desplazamiento,
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -324,14 +418,425 @@ class _PantallaRecorridoState extends ConsumerState<PantallaRecorrido> {
     return null;
   }
 
-  Marker _marca(LatLng punto, IconData icono, String etiqueta) {
+  Marker _marca(LatLng punto, Widget marca, String etiqueta) {
     return Marker(
       point: punto,
       width: altoTactil,
       height: altoTactil,
-      // La punta del pin del destino toca el punto.
-      alignment: icono == Icons.place ? Alignment.topCenter : Alignment.center,
-      child: Semantics(label: etiqueta, child: PinMapa(icono)),
+      child: Semantics(
+        label: etiqueta,
+        child: Center(child: marca),
+      ),
+    );
+  }
+}
+
+/// Dónde arranca el recorrido: un anillo, como en los navegadores. Va sin
+/// sombra difusa: en algunos Android la sombra de un ícono se dibuja corrida.
+class _MarcaOrigen extends StatelessWidget {
+  const _MarcaOrigen();
+
+  @override
+  Widget build(BuildContext context) {
+    final fijos = Theme.of(context).extension<ColoresFijos>()!;
+    return Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        color: fijos.marcadorBorde,
+        shape: BoxShape.circle,
+        border: Border.all(color: fijos.marcadorTrazo, width: 6),
+      ),
+    );
+  }
+}
+
+/// Dónde termina: una bandera en un círculo, del mismo estilo que los
+/// problemas del camino.
+class _MarcaDestino extends StatelessWidget {
+  const _MarcaDestino();
+
+  @override
+  Widget build(BuildContext context) {
+    final fijos = Theme.of(context).extension<ColoresFijos>()!;
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: fijos.marcadorTrazo,
+        shape: BoxShape.circle,
+        border: Border.all(color: fijos.marcadorBorde, width: 2),
+      ),
+      child: Icon(Icons.flag, size: 20, color: fijos.marcadorBorde),
+    );
+  }
+}
+
+/// Los caminos sobre el mapa, como en los navegadores: el que se mira, azul
+/// con borde; el otro, gris debajo. Lo que reportaron los vecinos va pintado a
+/// lo ancho de la línea (rojo si bloquea, naranja si encarece); los atributos
+/// del tramo (sin rampa confirmada, de tierra), con una franja fina en el
+/// medio, porque muchas veces son datos que nadie relevó y no tienen que tapar
+/// al resto. En el gris también se pintan los problemas que el recomendado
+/// evita: se ve por qué da la vuelta. Una línea de puntos une el punto
+/// elegido con la esquina donde arranca y termina el recorrido.
+class _CapaCaminos extends StatelessWidget {
+  const _CapaCaminos({
+    required this.elegido,
+    required this.otro,
+    required this.evitados,
+    required this.origen,
+    required this.destino,
+  });
+
+  final Camino elegido;
+  final Camino? otro;
+  final List<ProblemaCamino> evitados;
+  final LatLng origen;
+  final LatLng destino;
+
+  static const _ancho = 7.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final fijos = Theme.of(context).extension<ColoresFijos>()!;
+    // Los que encarecen primero: donde se pisan, queda arriba lo que bloquea.
+    List<ProblemaCamino> enOrden(Iterable<ProblemaCamino> problemas) => [
+      ...problemas.where((p) => !p.bloquea),
+      ...problemas.where((p) => p.bloquea),
+    ];
+    Iterable<Polyline> pintar(
+      Iterable<ProblemaCamino> problemas,
+      double ancho,
+    ) => [
+      for (final problema in enOrden(problemas))
+        for (final traza in problema.trazas)
+          Polyline(
+            points: traza,
+            color: problema.color(context),
+            strokeWidth: ancho,
+          ),
+    ];
+    Polyline hastaLaEsquina(LatLng desde, LatLng hasta) => Polyline(
+      points: [desde, hasta],
+      color: fijos.recorridoAlternativoBorde,
+      strokeWidth: 4,
+      pattern: const StrokePattern.dotted(spacingFactor: 1.6),
+    );
+
+    return PolylineLayer(
+      polylines: [
+        if (otro case final otro?)
+          Polyline(
+            points: otro.traza,
+            color: fijos.recorridoAlternativo,
+            strokeWidth: _ancho - 1,
+            borderColor: fijos.recorridoAlternativoBorde,
+            borderStrokeWidth: 1.5,
+          ),
+        ...pintar(evitados, _ancho - 1),
+        if (elegido.traza.isNotEmpty) ...[
+          hastaLaEsquina(origen, elegido.traza.first),
+          hastaLaEsquina(elegido.traza.last, destino),
+        ],
+        Polyline(
+          points: elegido.traza,
+          color: fijos.recorrido,
+          strokeWidth: _ancho,
+          borderColor: fijos.recorridoBorde,
+          borderStrokeWidth: 2,
+        ),
+        // Sin borde propio: el de la línea de abajo los contornea, y la línea
+        // se lee de punta a punta como una sola.
+        ...pintar(elegido.problemas.where((p) => p.incidente == null), 3),
+        ...pintar(elegido.problemas.where((p) => p.incidente != null), _ancho),
+      ],
+    );
+  }
+}
+
+/// Lo que va sobre las líneas, de abajo hacia arriba: el ícono de cada
+/// atributo, la etiqueta y el ícono de cada incidente (tocarlos abre el
+/// incidente) y el tiempo de cada camino (tocar el del otro lo elige, como en
+/// los navegadores). Las posiciones se deciden en pantalla, con la cámara del
+/// mapa, para que nada tape a nada: se recalculan al acercar o alejar.
+class _MarcasDelRecorrido extends StatelessWidget {
+  const _MarcasDelRecorrido({
+    required this.elegido,
+    required this.otro,
+    required this.extremos,
+    required this.evitados,
+    required this.alElegirOtro,
+  });
+
+  final Camino elegido;
+  final Camino? otro;
+  final List<LatLng> extremos;
+  final List<ProblemaCamino> evitados;
+  final VoidCallback alElegirOtro;
+
+  /// El tamaño aproximado del tiempo sobre el mapa.
+  static const _tiempo = Size(84, 32);
+
+  @override
+  Widget build(BuildContext context) {
+    final camara = MapCamera.of(context);
+    Offset enPantalla(LatLng punto) => camara.getOffsetFromOrigin(punto);
+    final incidentes = [
+      for (final problema in [...elegido.problemas, ...evitados])
+        if (problema.incidente != null) problema,
+    ];
+
+    // Lo que ya ocupa lugar: los extremos y los íconos de los problemas.
+    final ocupado = <Rect>[
+      for (final punto in [
+        ...extremos,
+        for (final problema in [...elegido.problemas, ...evitados])
+          ?problema.punto,
+      ])
+        Rect.fromCenter(center: enPantalla(punto), width: 36, height: 36),
+    ];
+    // Una etiqueta por incidente, a la derecha de su ícono; si ahí tapa algo,
+    // a la izquierda. Si de los dos lados se pisa con otra etiqueta (dos
+    // incidentes en la misma esquina), va una sola.
+    final etiquetas = <Rect>[];
+    final conEtiqueta = <(ProblemaCamino, bool)>[];
+    for (final problema in incidentes) {
+      final centro = enPantalla(problema.incidente!.punto);
+      final ancho = min(148.0, 28 + problema.etiquetaCorta.length * 8.0);
+      final derecha = Rect.fromLTWH(centro.dx + 20, centro.dy - 14, ancho, 28);
+      final izquierda = derecha.translate(-ancho - 40, 0);
+      bool libre(Rect caja) =>
+          ![...etiquetas, ...ocupado].any((otra) => otra.overlaps(caja));
+      if (libre(derecha)) {
+        etiquetas.add(derecha);
+        conEtiqueta.add((problema, true));
+      } else if (libre(izquierda)) {
+        etiquetas.add(izquierda);
+        conEtiqueta.add((problema, false));
+      } else if (!etiquetas.any((otra) => otra.overlaps(derecha))) {
+        etiquetas.add(derecha);
+        conEtiqueta.add((problema, true));
+      }
+    }
+    ocupado.addAll(etiquetas);
+
+    // El tiempo de cada camino, sobre el pedazo que no comparte con el otro y
+    // donde no tape nada; si ahí no hay lugar, en cualquier parte del camino.
+    // Si no hay lugar libre, donde tape menos.
+    LatLng? lugarLibre(List<LatLng> propio, List<LatLng> todo) {
+      if (todo.isEmpty) return null;
+      const fracciones = [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9];
+      LatLng? mejor;
+      var menorPisado = double.infinity;
+      for (final punto in [
+        for (final f in fracciones) puntoA(propio, f),
+        for (final f in fracciones) puntoA(todo, f),
+      ]) {
+        final caja = Rect.fromCenter(
+          center: enPantalla(punto),
+          width: _tiempo.width,
+          height: _tiempo.height,
+        );
+        var pisado = 0.0;
+        for (final otra in ocupado) {
+          final cruce = caja.intersect(otra);
+          if (cruce.width > 0 && cruce.height > 0) {
+            pisado += cruce.width * cruce.height;
+          }
+        }
+        if (pisado < menorPisado) (menorPisado, mejor) = (pisado, punto);
+        if (pisado == 0) break;
+      }
+      ocupado.add(
+        Rect.fromCenter(
+          center: enPantalla(mejor!),
+          width: _tiempo.width,
+          height: _tiempo.height,
+        ),
+      );
+      return mejor;
+    }
+
+    final lugarOtro = otro == null
+        ? null
+        : lugarLibre(tramoPropio(otro!.traza, elegido.traza), otro!.traza);
+    final lugarElegido = lugarLibre(
+      otro == null ? elegido.traza : tramoPropio(elegido.traza, otro!.traza),
+      elegido.traza,
+    );
+
+    Widget abrir(ProblemaCamino problema, Widget hijo) => GestureDetector(
+      onTap: () => context.push(Rutas.incidente(problema.incidente!.id)),
+      child: hijo,
+    );
+    return MarkerLayer(
+      markers: [
+        for (final problema in elegido.problemas)
+          if (problema.incidente == null && problema.punto != null)
+            Marker(
+              point: problema.punto!,
+              width: 26,
+              height: 26,
+              child: Semantics(
+                label: '${problema.efectoTexto}: ${problema.titulo}',
+                child: InsigniaProblema(problema, tamanio: 26),
+              ),
+            ),
+        for (final (problema, aLaDerecha) in conEtiqueta)
+          Marker(
+            point: problema.incidente!.punto,
+            width: 168,
+            height: altoTactil,
+            // La caja queda al costado del punto: la etiqueta arranca después
+            // del ícono.
+            alignment: aLaDerecha
+                ? Alignment.centerRight
+                : Alignment.centerLeft,
+            child: Semantics(
+              button: true,
+              label:
+                  '${problema.evitado ? 'Evitado' : problema.efectoTexto}: '
+                  '${problema.incidente!.categoria}. Tocá para ver el incidente',
+              excludeSemantics: true,
+              child: abrir(
+                problema,
+                Align(
+                  alignment: aLaDerecha
+                      ? Alignment.centerLeft
+                      : Alignment.centerRight,
+                  child: Padding(
+                    padding: aLaDerecha
+                        ? const EdgeInsets.only(left: 20)
+                        : const EdgeInsets.only(right: 20),
+                    child: _EtiquetaEnMapa(problema),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        for (final problema in incidentes)
+          Marker(
+            point: problema.incidente!.punto,
+            width: altoTactil,
+            height: altoTactil,
+            child: ExcludeSemantics(
+              child: abrir(problema, Center(child: InsigniaProblema(problema))),
+            ),
+          ),
+        if (lugarOtro != null)
+          Marker(
+            point: lugarOtro,
+            width: 140,
+            height: altoTactil,
+            child: _TiempoEnMapa(otro!, elegido: false, alTocar: alElegirOtro),
+          ),
+        if (lugarElegido != null)
+          Marker(
+            point: lugarElegido,
+            width: 140,
+            height: altoTactil,
+            child: _TiempoEnMapa(elegido, elegido: true),
+          ),
+      ],
+    );
+  }
+}
+
+/// El nombre corto de un incidente al lado de su ícono: «Vereda rota».
+class _EtiquetaEnMapa extends StatelessWidget {
+  const _EtiquetaEnMapa(this.problema);
+
+  final ProblemaCamino problema;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final fijos = tema.extension<ColoresFijos>()!;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 148),
+      padding: const EdgeInsets.fromLTRB(Espacio.md, 3, Espacio.sm, 3),
+      decoration: BoxDecoration(
+        color: fijos.marcadorBorde,
+        borderRadius: BorderRadius.circular(radioBorde),
+        border: Border.all(color: problema.color(context), width: 1.5),
+      ),
+      child: Text(
+        problema.etiquetaCorta,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: tema.textTheme.labelMedium?.copyWith(color: fijos.marcadorTrazo),
+      ),
+    );
+  }
+}
+
+/// El tiempo de cada camino sobre su línea, como en los navegadores. El del
+/// que se mira va en azul; el del otro, en blanco, y tocarlo lo elige.
+class _TiempoEnMapa extends StatelessWidget {
+  const _TiempoEnMapa(this.camino, {required this.elegido, this.alTocar});
+
+  final Camino camino;
+  final bool elegido;
+  final VoidCallback? alTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final fijos = tema.extension<ColoresFijos>()!;
+    final gravedad = tema.extension<ColoresGravedad>()!;
+    final texto = elegido ? fijos.marcadorBorde : fijos.marcadorTrazo;
+    final caja = Container(
+      padding: const EdgeInsets.symmetric(horizontal: Espacio.sm, vertical: 4),
+      decoration: BoxDecoration(
+        color: elegido ? fijos.recorridoBorde : fijos.marcadorBorde,
+        borderRadius: BorderRadius.circular(radioBorde),
+        border: Border.all(
+          color: elegido
+              ? fijos.marcadorBorde
+              : fijos.recorridoAlternativoBorde,
+          width: 1.5,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!camino.transitable) ...[
+            Icon(
+              Icons.block,
+              size: 16,
+              color: elegido ? texto : gravedad.grave,
+            ),
+            const SizedBox(width: Espacio.xs),
+          ],
+          Flexible(
+            child: Text(
+              camino.tiempo,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tema.textTheme.labelMedium?.copyWith(color: texto),
+            ),
+          ),
+        ],
+      ),
+    );
+    final bloqueo = camino.transitable ? '' : ', con bloqueos';
+    return Semantics(
+      button: alTocar != null,
+      label: elegido
+          ? 'Camino elegido: ${camino.tiempo}, ${camino.distancia}$bloqueo'
+          : 'Ver el otro camino: ${camino.tiempo}, ${camino.distancia}'
+                '$bloqueo',
+      excludeSemantics: true,
+      onTap: alTocar,
+      child: GestureDetector(
+        onTap: alTocar,
+        // El del que se mira no se toca: deja arrastrar el mapa por encima.
+        behavior: alTocar == null
+            ? HitTestBehavior.deferToChild
+            : HitTestBehavior.opaque,
+        child: Center(child: caja),
+      ),
     );
   }
 }
@@ -372,7 +877,12 @@ class _Panel extends StatelessWidget {
         border: Border(bottom: BorderSide(color: tema.colorScheme.outline)),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(Espacio.lg),
+        padding: const EdgeInsets.fromLTRB(
+          Espacio.lg,
+          Espacio.md,
+          Espacio.lg,
+          Espacio.sm,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -397,28 +907,12 @@ class _Panel extends StatelessWidget {
               vacio: 'Elegí a dónde vas',
               alTocar: alElegirDestino,
             ),
-            const SizedBox(height: Espacio.md),
+            const SizedBox(height: Espacio.sm),
             switch (perfiles) {
-              AsyncValue(:final value?) => DropdownButtonFormField<int>(
-                // El campo toma el valor solo al crearse: con otra clave se
-                // vuelve a armar si el perfil cambia desde afuera.
-                key: ValueKey(perfilId),
-                initialValue: perfilId,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Perfil de movilidad',
-                ),
-                hint: const Text('Elegí cómo te movés'),
-                items: [
-                  for (final perfil in value)
-                    DropdownMenuItem(
-                      value: perfil.id,
-                      child: Text(perfil.nombre),
-                    ),
-                ],
-                onChanged: (id) {
-                  if (id != null) alElegirPerfil(id);
-                },
+              AsyncValue(:final value?) => _ElegirPerfil(
+                perfiles: value,
+                perfilId: perfilId,
+                alElegir: alElegirPerfil,
               ),
               AsyncValue(:final error?) => Row(
                 children: [
@@ -437,11 +931,86 @@ class _Panel extends StatelessWidget {
               ),
               _ => const LinearProgressIndicator(),
             },
-            const SizedBox(height: Espacio.md),
             resultado,
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Los perfiles como chips de un toque: cambiar de perfil y ver cómo cambia
+/// el camino es lo que muestra que el recorrido depende de quién camina.
+class _ElegirPerfil extends StatelessWidget {
+  const _ElegirPerfil({
+    required this.perfiles,
+    required this.perfilId,
+    required this.alElegir,
+  });
+
+  final List<PerfilMovilidad> perfiles;
+  final int? perfilId;
+  final ValueChanged<int> alElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          perfilId == null ? 'Elegí cómo te movés' : 'Perfil de movilidad',
+          style: tema.textTheme.bodySmall?.copyWith(
+            color: tema.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final perfil in perfiles) ...[
+                _ChipPerfil(
+                  perfil: perfil,
+                  elegido: perfil.id == perfilId,
+                  alElegir: () => alElegir(perfil.id),
+                ),
+                const SizedBox(width: Espacio.sm),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChipPerfil extends StatelessWidget {
+  const _ChipPerfil({
+    required this.perfil,
+    required this.elegido,
+    required this.alElegir,
+  });
+
+  final PerfilMovilidad perfil;
+  final bool elegido;
+  final VoidCallback alElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    final esquema = Theme.of(context).colorScheme;
+    final color = elegido ? esquema.onPrimary : esquema.onSurface;
+    return ChoiceChip(
+      avatar: Icon(iconoDePerfil(perfil.nombre), color: color, size: 20),
+      label: Text(perfil.nombre),
+      labelStyle: Theme.of(
+        context,
+      ).textTheme.labelMedium?.copyWith(color: color),
+      selected: elegido,
+      showCheckmark: false,
+      selectedColor: esquema.primary,
+      backgroundColor: esquema.surface,
+      side: BorderSide(color: elegido ? esquema.primary : esquema.outline),
+      onSelected: (_) => alElegir(),
     );
   }
 }
@@ -478,36 +1047,31 @@ class _CampoPunto extends StatelessWidget {
         onPressed: alTocar,
         style: OutlinedButton.styleFrom(
           alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.symmetric(
-            horizontal: Espacio.md,
-            vertical: Espacio.sm,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: Espacio.md),
         ),
         child: Row(
           children: [
-            Icon(icono),
-            const SizedBox(width: Espacio.md),
+            Icon(icono, size: 20),
+            const SizedBox(width: Espacio.sm),
+            SizedBox(
+              width: 52,
+              child: Text(
+                etiqueta,
+                style: tema.textTheme.bodySmall?.copyWith(
+                  color: tema.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    etiqueta,
-                    style: tema.textTheme.bodySmall?.copyWith(
-                      color: tema.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Text(
-                    texto,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: tema.textTheme.bodyLarge?.copyWith(
-                      color: punto == null
-                          ? tema.colorScheme.onSurfaceVariant
-                          : tema.colorScheme.onSurface,
-                    ),
-                  ),
-                ],
+              child: Text(
+                texto,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tema.textTheme.bodyLarge?.copyWith(
+                  color: punto == null
+                      ? tema.colorScheme.onSurfaceVariant
+                      : tema.colorScheme.onSurface,
+                ),
               ),
             ),
           ],
@@ -517,8 +1081,10 @@ class _CampoPunto extends StatelessWidget {
   }
 }
 
-class _Resultado extends StatelessWidget {
-  const _Resultado({
+/// Lo que todavía falta elegir, el cálculo en curso o el error. El
+/// resultado va en la hoja sobre el mapa.
+class _Estado extends StatelessWidget {
+  const _Estado({
     required this.recorrido,
     required this.falta,
     required this.alReintentar,
@@ -533,121 +1099,24 @@ class _Resultado extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    if (falta case final falta?) {
-      return Text(
-        falta,
+    final Widget? contenido = switch (recorrido) {
+      _ when falta != null => Text(
+        falta!,
         style: tema.textTheme.bodyMedium?.copyWith(
           color: tema.colorScheme.onSurfaceVariant,
         ),
-      );
-    }
-    return Semantics(
-      liveRegion: true,
-      child: switch (recorrido) {
-        AsyncValue(:final Recorrido value) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.directions_walk, color: tema.colorScheme.primary),
-                const SizedBox(width: Espacio.sm),
-                Expanded(
-                  child: Text(
-                    '${value.distancia} · ${value.tiempo} caminando',
-                    style: tema.textTheme.titleMedium,
-                  ),
-                ),
-              ],
-            ),
-            for (final evitado in value.evitados) ...[
-              const SizedBox(height: Espacio.sm),
-              _AvisoEvitado(evitado),
-            ],
-          ],
-        ),
-        AsyncValue(:final error?) => _ErrorRecorrido(
-          ErrorApi.desde(error),
-          alReintentar: alReintentar,
-        ),
-        _ => const Text('Calculando el recorrido…'),
-      },
-    );
-  }
-}
-
-/// «Evitamos un incendio en Lanín 200»: por qué el recorrido da la vuelta.
-class _AvisoEvitado extends StatelessWidget {
-  const _AvisoEvitado(this.evitado);
-
-  final IncidenteEvitado evitado;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final donde = evitado.direccion == null ? '' : ' en ${evitado.direccion}';
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tema.colorScheme.errorContainer,
-        borderRadius: BorderRadius.circular(radioBorde),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(Espacio.md),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              iconoDeCategoria(evitado.categoria),
-              color: tema.colorScheme.onErrorContainer,
-            ),
-            const SizedBox(width: Espacio.sm),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'Evitamos: ${evitado.categoria}$donde. ',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const TextSpan(text: 'Te llevamos por otro camino.'),
-                  ],
-                ),
-                style: tema.textTheme.bodyMedium?.copyWith(
-                  color: tema.colorScheme.onErrorContainer,
-                ),
-              ),
-            ),
-          ],
-        ),
+      AsyncValue(:final error?, isLoading: false) => _ErrorRecorrido(
+        ErrorApi.desde(error),
+        alReintentar: alReintentar,
       ),
-    );
-  }
-}
-
-/// El incidente esquivado en el mapa: un círculo rojo con el ícono de su
-/// categoría (el fuego de un incendio).
-class _MarcaEvitado extends StatelessWidget {
-  const _MarcaEvitado(this.categoria);
-
-  final String categoria;
-
-  @override
-  Widget build(BuildContext context) {
-    final fijos = Theme.of(context).extension<ColoresFijos>()!;
-    return Center(
-      child: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: const Color(0xFFC53030),
-          shape: BoxShape.circle,
-          border: Border.all(color: fijos.marcadorBorde, width: 2),
-        ),
-        child: Icon(
-          iconoDeCategoria(categoria),
-          size: 20,
-          color: fijos.sobreEstado,
-        ),
-      ),
+      AsyncValue(isLoading: true) => const Text('Calculando el recorrido…'),
+      _ => null,
+    };
+    if (contenido == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: Espacio.sm),
+      child: Semantics(liveRegion: true, child: contenido),
     );
   }
 }

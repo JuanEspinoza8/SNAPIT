@@ -31,7 +31,7 @@ void main() {
         servidor,
       ).recorrido((origen: origenEnZona, destino: destinoEnZona, perfilId: 2));
 
-      expect(recorrido.distanciaMetros, 450);
+      expect(recorrido.recomendado.distanciaMetros, 450);
       final pedido = servidor.pedidos.single;
       expect(pedido.ruta, '/recorridos');
       expect(pedido.token, 'Bearer acceso-1');

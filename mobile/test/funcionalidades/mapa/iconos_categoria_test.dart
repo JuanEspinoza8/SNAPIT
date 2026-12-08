@@ -5,8 +5,9 @@ import 'package:snapit/funcionalidades/mapa/iconos_categoria.dart';
 void main() {
   final casos = <String, IconData>{
     'Pozo en la calzada': Icons.report,
-    'Vereda rota': Icons.grid_view,
-    'Cordón sin rampa': Icons.accessible,
+    'Vereda rota': Icons.do_not_step,
+    'Cordón sin rampa': Icons.not_accessible,
+    'Desnivel o escalón en la vereda': Icons.do_not_step,
     'Luminaria apagada': Icons.lightbulb,
     'Obra que interrumpe el paso': Icons.construction,
     'Tapa de cámara o alcantarilla': Icons.grid_on,

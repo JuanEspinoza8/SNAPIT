@@ -39,3 +39,11 @@ flutter:
     - assets/logo-claro.png
     # La foto de perfil de SnapIt en los comentarios: la misma que la web.
     - assets/avatar-snapit.png
+
+  # Íconos de Material Symbols que no trae Flutter (por ahora, unpaved_road para
+  # una cuadra sin pavimentar). Solo esos glifos, bajados de Google Fonts con
+  # icon_names: pesa unos KB. Licencia Apache 2.0 en assets/fuentes.
+  fonts:
+    - family: SimbolosSnapIt
+      fonts:
+        - asset: assets/fuentes/simbolos.ttf
