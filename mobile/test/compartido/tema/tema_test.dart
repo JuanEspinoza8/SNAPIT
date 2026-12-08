@@ -67,7 +67,25 @@ void main() {
       test('el trazo da 3:1 o más sobre $nombre (gráficos)', () {
         expect(contraste(fijos.marcadorTrazo, fondo), greaterThanOrEqualTo(3));
       });
+
+      test('los dos caminos del recorrido dan 3:1 o más sobre $nombre', () {
+        for (final color in [
+          fijos.recorrido,
+          fijos.recorridoBorde,
+          fijos.recorridoAlternativo,
+          fijos.recorridoAlternativoBorde,
+        ]) {
+          expect(contraste(color, fondo), greaterThanOrEqualTo(3));
+        }
+      });
     }
+
+    test('el tiempo del recorrido da 4,5:1 o más sobre su fondo', () {
+      expect(
+        contraste(fijos.marcadorBorde, fijos.recorridoBorde),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
 
     test('el número de un grupo da 4,5:1 o más sobre su círculo', () {
       expect(

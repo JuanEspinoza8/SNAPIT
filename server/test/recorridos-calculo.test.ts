@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type CaminoParaComparar,
+  COSTO_BLOQUEO_M,
   claveRegla,
+  compararCaminos,
+  costoAunqueBloquee,
   costoDelTramo,
+  type EfectoEnTramo,
+  efectosDelTramo,
   leerEfecto,
   minutosCaminando,
+  type PasoDelCamino,
+  problemasDelCamino,
+  problemasEvitados,
   reglasDelTramo,
   type ReglasPerfil,
   type TramoParaCosto,
@@ -89,6 +98,41 @@ describe('qué reglas de atributos se activan en un tramo', () => {
   });
 });
 
+describe('costo de un tramo cuando hay que pasar igual por lo que lo bloquea', () => {
+  it('sin bloqueos es igual que el costo del perfil', () => {
+    const tramo = vereda({ tieneRampa: false, incidentes: [{ id: 1, efecto: 2 }] });
+
+    expect(costoAunqueBloquee(tramo, SILLA, UMBRALES)).toBe(costoDelTramo(tramo, SILLA, UMBRALES));
+  });
+
+  it('cada bloqueo suma COSTO_BLOQUEO_M y lo que encarece se sigue aplicando', () => {
+    const tramo = vereda({
+      tieneRampa: false,
+      anchoEstimado: 0.5,
+      incidentes: [{ id: 1, efecto: 'intransitable' }],
+    });
+
+    // Sin rampa ×3; el ancho y el incidente son dos bloqueos para la silla.
+    expect(costoAunqueBloquee(tramo, SILLA, UMBRALES)).toBe(100 * 3 + 2 * COSTO_BLOQUEO_M);
+  });
+
+  it('un tramo con un bloqueo cuesta más que cualquier vuelta sin bloqueos dentro de una zona', () => {
+    const bloqueado = costoAunqueBloquee(
+      vereda({ costoBase: 1, incidentes: [{ id: 1, efecto: 'intransitable' }] }),
+      SILLA,
+      UMBRALES,
+    );
+    // 20 km de cuadras sin rampa y de tierra (×6): mucho más de lo que se camina en una zona piloto.
+    const vuelta = costoAunqueBloquee(
+      vereda({ costoBase: 20_000, tieneRampa: false, superficie: 'dirt' }),
+      SILLA,
+      UMBRALES,
+    );
+
+    expect(bloqueado).toBeGreaterThan(vuelta);
+  });
+});
+
 describe('costo de un tramo para un perfil', () => {
   it('sin reglas ni incidentes, es el costo base', () => {
     expect(costoDelTramo(vereda(), SILLA, UMBRALES)).toBe(100);
@@ -101,7 +145,13 @@ describe('costo de un tramo para un perfil', () => {
   });
 
   it('multiplica también los factores de los incidentes vigentes', () => {
-    const tramo = vereda({ tieneRampa: false, incidentes: [1.5, 2] });
+    const tramo = vereda({
+      tieneRampa: false,
+      incidentes: [
+        { id: 1, efecto: 1.5 },
+        { id: 2, efecto: 2 },
+      ],
+    });
 
     expect(costoDelTramo(tramo, SILLA, UMBRALES)).toBe(100 * 3 * 1.5 * 2);
   });
@@ -112,7 +162,18 @@ describe('costo de un tramo para un perfil', () => {
   });
 
   it('un incidente intransitable para el perfil lo bloquea', () => {
-    expect(costoDelTramo(vereda({ incidentes: [2, 'intransitable'] }), SILLA, UMBRALES)).toBeNull();
+    expect(
+      costoDelTramo(
+        vereda({
+          incidentes: [
+            { id: 1, efecto: 2 },
+            { id: 2, efecto: 'intransitable' },
+          ],
+        }),
+        SILLA,
+        UMBRALES,
+      ),
+    ).toBeNull();
   });
 
   it('la misma escalera bloquea a un perfil y solo encarece a otro', () => {
@@ -156,6 +217,166 @@ describe('valor de una regla en parametro_sistema', () => {
 
   it('la clave lleva la regla y el id del perfil', () => {
     expect(claveRegla('sin_rampa', 3)).toBe('ruteo.sin_rampa.perfil_3');
+  });
+});
+
+describe('qué le pesa a un tramo para un perfil', () => {
+  it('lista cada atributo que se activa y cada incidente, con su efecto', () => {
+    const tramo = vereda({ tieneRampa: false, incidentes: [{ id: 7, efecto: 'intransitable' }] });
+
+    expect(efectosDelTramo(tramo, SILLA, UMBRALES)).toEqual([
+      { causa: { tipo: 'ATRIBUTO', regla: 'sin_rampa' }, efecto: 3 },
+      { causa: { tipo: 'INCIDENTE', incidenteId: 7 }, efecto: 'intransitable' },
+    ]);
+  });
+
+  it('una regla que el perfil no tiene cargada vale 1', () => {
+    expect(efectosDelTramo(vereda({ tipo: 'ESCALERA' }), {}, UMBRALES)).toEqual([
+      { causa: { tipo: 'ATRIBUTO', regla: 'escalera' }, efecto: 1 },
+    ]);
+  });
+});
+
+/** Un paso de 100 m por el tramo `id`, con esos efectos. */
+const paso = (id: string, efectos: EfectoEnTramo[] = [], metros = 100): PasoDelCamino => ({
+  tramoId: id,
+  metros,
+  efectos,
+});
+const sinRampa = (efecto: number): EfectoEnTramo => ({
+  causa: { tipo: 'ATRIBUTO', regla: 'sin_rampa' },
+  efecto,
+});
+const incidente = (id: number, efecto: number | 'intransitable'): EfectoEnTramo => ({
+  causa: { tipo: 'INCIDENTE', incidenteId: id },
+  efecto,
+});
+
+describe('problemas de un camino', () => {
+  it('sin nada que le estorbe al perfil, no tiene problemas', () => {
+    expect(problemasDelCamino([paso('1'), paso('2')])).toEqual([]);
+  });
+
+  it('un factor 1 o menor no es un problema: al perfil no le estorba', () => {
+    expect(problemasDelCamino([paso('1', [sinRampa(1)]), paso('2', [incidente(5, 0.8)])])).toEqual([]);
+  });
+
+  it('junta las cuadras de un mismo atributo, con sus metros', () => {
+    const problemas = problemasDelCamino([
+      paso('1', [sinRampa(3)], 90),
+      paso('2'),
+      paso('3', [sinRampa(3)], 110),
+    ]);
+
+    expect(problemas).toEqual([
+      {
+        causa: { tipo: 'ATRIBUTO', regla: 'sin_rampa' },
+        efecto: 'ENCARECE',
+        cuadras: 2,
+        metros: 200,
+        tramoIds: ['1', '3'],
+      },
+    ]);
+  });
+
+  it('un incidente en una esquina toca las dos cuadras que pasan por ella y aparece una sola vez', () => {
+    const problemas = problemasDelCamino([paso('1', [incidente(9, 2.5)]), paso('2', [incidente(9, 2.5)])]);
+
+    expect(problemas).toHaveLength(1);
+    expect(problemas[0]).toMatchObject({ causa: { incidenteId: 9 }, cuadras: 2, tramoIds: ['1', '2'] });
+  });
+
+  it('distingue lo que bloquea de lo que solo encarece', () => {
+    const problemas = problemasDelCamino([paso('1', [incidente(1, 'intransitable'), incidente(2, 1.5)])]);
+
+    expect(problemas.map(({ causa, efecto }) => [causa, efecto])).toEqual([
+      [{ tipo: 'INCIDENTE', incidenteId: 1 }, 'INTRANSITABLE'],
+      [{ tipo: 'INCIDENTE', incidenteId: 2 }, 'ENCARECE'],
+    ]);
+  });
+
+  it('van en el orden en que aparecen al caminar', () => {
+    const problemas = problemasDelCamino([
+      paso('1', [incidente(4, 2)]),
+      paso('2', [sinRampa(3)]),
+      paso('3', [incidente(1, 2)]),
+    ]);
+
+    expect(problemas.map(({ tramoIds }) => tramoIds[0])).toEqual(['1', '2', '3']);
+  });
+});
+
+describe('lo que el recomendado evita', () => {
+  it('son los problemas del más corto que el recomendado no tiene', () => {
+    const masCorto = problemasDelCamino([
+      paso('1', [incidente(1, 'intransitable')]),
+      paso('2', [sinRampa(3)]),
+    ]);
+    const recomendado = problemasDelCamino([paso('3', [sinRampa(3)])]);
+
+    expect(problemasEvitados(masCorto, recomendado).map(({ causa }) => causa)).toEqual([
+      { tipo: 'INCIDENTE', incidenteId: 1 },
+    ]);
+  });
+
+  it('un incidente de esquina que está en los dos caminos no se evitó, aunque lo toquen por cuadras distintas', () => {
+    const masCorto = problemasDelCamino([paso('1', [incidente(8, 2)])]);
+    const recomendado = problemasDelCamino([paso('2', [incidente(8, 2)])]);
+
+    expect(problemasEvitados(masCorto, recomendado)).toEqual([]);
+  });
+});
+
+describe('si se muestra el camino más corto', () => {
+  const camino = (distanciaMetros: number, ids: string[]): CaminoParaComparar => ({
+    distanciaMetros,
+    pasos: ids.map((id) => paso(id)),
+  });
+  const costos = new Map<string, number | null>([
+    ['a', 100],
+    ['b', 100],
+    ['c', 100],
+    ['d', 100],
+    ['x', null],
+    ['y', 150],
+  ]);
+
+  it('se muestra cuando es más corto y para el perfil cuesta más', () => {
+    const recomendado = camino(400, ['a', 'b', 'c', 'd']);
+    const masCorto = camino(200, ['a', 'x']);
+
+    expect(compararCaminos(recomendado, masCorto, costos)).toEqual({ recomendado, masCorto });
+  });
+
+  it('no, si es el mismo camino', () => {
+    const recomendado = camino(200, ['a', 'b']);
+
+    expect(compararCaminos(recomendado, camino(200, ['a', 'b']), costos).masCorto).toBeNull();
+  });
+
+  it('no, si en metros enteros mide lo mismo (otro camino igual de largo)', () => {
+    const recomendado = camino(200.4, ['a', 'b']);
+
+    expect(compararCaminos(recomendado, camino(199.6, ['c', 'd']), costos).masCorto).toBeNull();
+  });
+
+  it('si para el perfil cuesta lo mismo que el recomendado, el más corto pasa a ser el recomendado', () => {
+    // Los dos cuestan 250 para el perfil: pgRouting eligió uno entre dos empatados, y conviene el que se camina
+    // menos.
+    const elegidoPorPgRouting = camino(300, ['a', 'b']);
+    const masCorto = camino(250, ['a', 'y']);
+    const empatados = new Map([...costos, ['b', 150]]);
+
+    expect(compararCaminos(elegidoPorPgRouting, masCorto, empatados)).toEqual({
+      recomendado: masCorto,
+      masCorto: null,
+    });
+  });
+
+  it('sin más corto, queda solo el recomendado', () => {
+    const recomendado = camino(200, ['a', 'b']);
+
+    expect(compararCaminos(recomendado, null, costos)).toEqual({ recomendado, masCorto: null });
   });
 });
 

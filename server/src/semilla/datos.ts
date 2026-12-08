@@ -234,11 +234,13 @@ type NombrePerfil = (typeof PERFILES)[number]['nombre'];
 
 /** Cuánto le estorba a cada perfil un incidente de cada categoría (categoria_perfil). */
 export const MATRIZ_CATEGORIA_PERFIL: Record<NombreCategoria, Record<NombrePerfil, Efecto>> = {
+  // La red usa la calle como aproximación de sus dos veredas: un pozo en la calzada quedaría pegado a la cuadra
+  // y castigaría a quien camina por la vereda, que no lo pisa.
   'Pozo en la calzada': {
-    'Silla de ruedas': 3.0,
-    'Bastón o andador': 2.0,
-    'Coche de bebé': 2.0,
-    'Baja visión': 2.5,
+    'Silla de ruedas': 1.0,
+    'Bastón o andador': 1.0,
+    'Coche de bebé': 1.0,
+    'Baja visión': 1.0,
   },
   'Vereda rota': {
     'Silla de ruedas': 'intransitable',
@@ -333,11 +335,13 @@ export const MATRIZ_CATEGORIA_PERFIL: Record<NombreCategoria, Record<NombrePerfi
     'Coche de bebé': 1.5,
     'Baja visión': 3.0,
   },
+  // Es para quien maneja: a quien camina por la vereda no le cambia el paso. Un cartel caído que la tapa es
+  // «Obstáculo en la vereda».
   'Señal de tránsito caída o faltante': {
-    'Silla de ruedas': 1.2,
-    'Bastón o andador': 1.2,
-    'Coche de bebé': 1.2,
-    'Baja visión': 1.5,
+    'Silla de ruedas': 1.0,
+    'Bastón o andador': 1.0,
+    'Coche de bebé': 1.0,
+    'Baja visión': 1.0,
   },
   'Senda peatonal despintada': {
     'Silla de ruedas': 1.2,

@@ -29,10 +29,12 @@ final _reglas = <(RegExp, IconData)>[
   (RegExp('tapa|alcantarilla|camara'), Icons.grid_on),
   (RegExp('senda|cebra'), Icons.directions_walk),
   (RegExp('senal|cartel'), Icons.signpost),
-  (RegExp('rampa|cordon'), Icons.accessible),
+  // La silla tachada: que ahí no se pasa en silla se entiende de un vistazo.
+  (RegExp('rampa|cordon'), Icons.not_accessible),
   (RegExp('obstaculo|bloque'), Icons.block),
   (RegExp('pozo|bache|hundimiento'), Icons.report),
-  (RegExp('vereda|baldosa|desnivel|escalon'), Icons.grid_view),
+  // El pie tachado, «cuidado dónde pisás»: más claro que unas baldosas.
+  (RegExp('vereda|baldosa|desnivel|escalon'), Icons.do_not_step),
 ];
 
 /// Sin tildes ni mayúsculas, para comparar palabras: «Árbol» → «arbol».

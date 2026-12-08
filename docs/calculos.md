@@ -52,7 +52,7 @@ Para calcular recorridos accesibles, cada problema afecta distinto según quién
 
 | | Silla de ruedas | Bastón o andador | Coche de bebé | Baja visión |
 |---|---|---|---|---|
-| Pozo en la calzada | 3,0 | 2,0 | 2,0 | 2,5 |
+| Pozo en la calzada | 1,0 | 1,0 | 1,0 | 1,0 |
 | Vereda rota | ⛔ | 2,0 | 2,5 | 2,5 |
 | Cordón sin rampa | ⛔ | 1,5 | ⛔ | 1,5 |
 | Luminaria apagada | 1,2 | 1,5 | 1,2 | 3,0 |
@@ -68,11 +68,16 @@ Para calcular recorridos accesibles, cada problema afecta distinto según quién
 | Pérdida de agua | 1,5 | 1,5 | 1,3 | 1,5 |
 | Basura o escombros | 2,0 | 1,5 | 1,8 | 2,0 |
 | Semáforo que no funciona | 2,0 | 2,5 | 1,5 | 3,0 |
-| Señal de tránsito caída o faltante | 1,2 | 1,2 | 1,2 | 1,5 |
+| Señal de tránsito caída o faltante | 1,0 | 1,0 | 1,0 | 1,0 |
 | Senda peatonal despintada | 1,2 | 1,3 | 1,2 | 2,0 |
 | Choque o accidente de tránsito | 2,0 | 2,0 | 2,0 | 2,5 |
 | Incendio | ⛔ | ⛔ | ⛔ | ⛔ |
 | Otro problema en la vía pública | 1,2 | 1,2 | 1,2 | 1,2 |
+
+**Lo que está en la calzada no le estorba a quien camina por la vereda** (decisión del 07/12). La red usa la calle como aproximación de sus dos veredas («Red peatonal»), así que un incidente a mitad de cuadra queda pegado a la cuadra entera. «Pozo en la calzada» le cobraba ×3 a la silla por un pozo que no pisa, y «Señal de tránsito caída o faltante» es un problema de quien maneja (un cartel caído que tapa la vereda es «Obstáculo en la vereda»): las dos van en 1,0. El semáforo, la senda peatonal y el desagüe o la calle anegada se quedan como estaban: casi siempre están en la esquina, donde se cruza. La tapa de cámara, el árbol caído, la pérdida de agua y la basura pueden estar en la calle o en la vereda, y la categoría no dice dónde: es más seguro que cuenten.
+
+- Como el resto de la matriz, la semilla solo carga las filas que faltan: en una base que ya existía se cambian desde la administración (Catálogo → Matriz).
+- **Límite:** un pozo en la esquina tampoco le pesa a quien cruza por ahí. Contarlo solo en la esquina necesita marcar qué categorías son de la calzada, una columna que el modelo de datos no tiene.
 
 ## Parámetros del sistema
 
@@ -668,8 +673,10 @@ Hoy pesan sobre todo la rampa y la superficie. Las otras reglas se prueban con l
    > costo = `costo_base` × (factores de sus atributos para el perfil) × (`factor_penalizacion` de sus incidentes vigentes para el perfil)
 
    Si un atributo o un incidente es intransitable para el perfil, el costo es −1 y pgRouting no pasa por ese tramo. Los atributos son los de «Atributos del tramo por perfil», arriba. Los incidentes son los de `incidente_tramo` («Vínculo entre incidentes y tramos»), con el efecto de su categoría en `categoria_perfil`.
-4. **Camino.** `pgr_dijkstra` busca el de menor costo entre los dos nodos. Los costos van a una tabla temporal de la transacción: así la consulta que recibe pgRouting es un texto fijo y ningún dato se arma dentro de ella. Si no hay camino: 422 «No hay un recorrido transitable».
+4. **Camino.** `pgr_dijkstra` busca el de menor costo entre los dos nodos. Los costos van a una tabla temporal de la transacción: así la consulta que recibe pgRouting es un texto fijo y ningún dato se arma dentro de ella. Si no hay un camino transitable, se busca el que pasa por menos bloqueos (paso 6).
 5. **Respuesta.** La traza se arma uniendo los tramos en el orden en que se caminan; si un tramo se recorre del destino al origen, se da vuelta. La distancia es la suma de `longitud_metros`, en metros enteros: el costo decide el camino, pero lo que se camina son metros. El tiempo es esa distancia sobre `ruteo.velocidad_m_por_min`, redondeado hacia arriba.
+6. **El más corto, para comparar.** Se busca también el camino de menos metros, con `costo_base` y sin mirar el perfil (`compararCaminos` en `calculo.ts`). Se muestra al lado del recomendado solo si es más corto en metros enteros; si no, es el mismo camino o uno igual de largo. Si es más corto pero para el perfil cuesta lo mismo que el recomendado (pgRouting eligió uno entre dos empatados), pasa a ser el recomendado: es igual de bueno y se camina menos. Si ningún camino es transitable para el perfil, se busca igual el que pasa por menos bloqueos (`costoAunqueBloquee`): cada tramo bloqueado suma `COSTO_BLOQUEO_M` (1.000 km, más que cualquier vuelta dentro de una zona) en vez de quedar afuera, y lo que solo encarece se aplica igual. Va como recomendado con `transitable: false` y sus bloqueos en `problemas`; la app lo dibuja y avisa qué no se va a poder pasar. Solo si el origen y el destino no están conectados por la red responde 422 `SIN_RECORRIDO`.
+7. **Problemas de cada camino.** `efectosDelTramo` lista lo que le pesa a cada tramo para el perfil: cada regla de atributos que se activa y cada incidente vigente, con su factor o ⛔. Es la misma lista con la que `costoDelTramo` calcula el costo, así que la explicación y el cálculo no pueden contradecirse. `problemasDelCamino` la recorre en el orden en que se camina y junta cada causa: los tramos que toca, sus metros y si bloquea o encarece. Un factor 1 o menor no es un problema, y un incidente que obstruye varios tramos (en una esquina) aparece una sola vez. Lo que el recomendado evita (`problemasEvitados`) son los problemas del más corto que el recomendado no tiene, comparando por incidente o por regla y no por tramo: un incidente de esquina que está en los dos caminos no se evitó aunque cada uno pase por otra de sus cuadras.
 
 **Qué incidentes cuentan.** Los que se ven en el mapa (no desestimados, no caducados, no unidos a otro y, si son temporales, con la vigencia sin vencer aunque la tarea diaria todavía no los haya marcado) que además no estén resueltos. Uno pendiente de revisión (`REGISTRADO`) cuenta: el obstáculo puede estar ahí, y es más seguro esquivarlo. Un incidente de una categoría que no tiene fila en `categoria_perfil` para el perfil no le cambia el costo.
 
@@ -687,6 +694,8 @@ Hoy pesan sobre todo la rampa y la superficie. Las otras reglas se prueban con l
 |---|---|---|---|
 | Silla de ruedas | ⛔ (vereda rota) | 400 | Da la vuelta por la fila 1: 400 m |
 | Coche de bebé | 100 + 100 × 2,5 = 350 | 400 | Sigue derecho: 200 m |
+
+Con la silla, la respuesta trae además el más corto (00 ─ 10 ─ 20, 200 m) con la vereda rota como problema intransitable y `evitado`: la app dibuja los dos y explica por qué da la vuelta. Con el coche, el recomendado ya es el más corto (`masCorto` en `null`) y la vereda rota va en sus `problemas` como `ENCARECE`: no la esquiva, pero sabe que la va a encontrar.
 
 Con una escalera en 01 ─ 02, la silla da la vuelta (⛔) y el bastón sigue por la escalera (100 + 100 × 2 = 300, menos que 400). Con las dos cuadras de la columna 2 sin rampa, de 20 a 22 la silla prefiere las cuadras con rampa (100 × 3 + 100 × 3 = 600 contra 400) y el bastón no (150 + 150 = 300). Si todas las cuadras son sin rampa, la silla igual llega por la más corta: sin rampa encarece, no bloquea.
 

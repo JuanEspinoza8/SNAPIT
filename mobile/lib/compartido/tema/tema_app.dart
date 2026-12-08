@@ -192,6 +192,10 @@ class ColoresFijos extends ThemeExtension<ColoresFijos> {
     required this.sobreVelo,
     required this.marcadorBorde,
     required this.marcadorTrazo,
+    required this.recorrido,
+    required this.recorridoBorde,
+    required this.recorridoAlternativo,
+    required this.recorridoAlternativoBorde,
   });
 
   static const valores = ColoresFijos(
@@ -200,6 +204,10 @@ class ColoresFijos extends ThemeExtension<ColoresFijos> {
     sobreVelo: Color(0xFFFFFFFF),
     marcadorBorde: Color(0xFFFFFFFF),
     marcadorTrazo: Color(0xFF1A202C),
+    recorrido: Color(0xFF1A73E8),
+    recorridoBorde: Color(0xFF0B57D0),
+    recorridoAlternativo: Color(0xFF80868B),
+    recorridoAlternativoBorde: Color(0xFF5F6368),
   );
 
   /// Texto e íconos sobre los estados y las gravedades: con todos da AA.
@@ -216,6 +224,17 @@ class ColoresFijos extends ThemeExtension<ColoresFijos> {
   final Color marcadorBorde;
   final Color marcadorTrazo;
 
+  /// El recorrido que se está mirando: azul, como en los navegadores, para
+  /// que se distinga de las calles y del resto de lo que hay en el mapa.
+  /// [recorridoBorde] lo contornea y es el fondo del tiempo sobre el mapa,
+  /// con texto blanco encima.
+  final Color recorrido;
+  final Color recorridoBorde;
+
+  /// El otro camino, para comparar: gris.
+  final Color recorridoAlternativo;
+  final Color recorridoAlternativoBorde;
+
   @override
   ColoresFijos copyWith({
     Color? sobreEstado,
@@ -223,6 +242,10 @@ class ColoresFijos extends ThemeExtension<ColoresFijos> {
     Color? sobreVelo,
     Color? marcadorBorde,
     Color? marcadorTrazo,
+    Color? recorrido,
+    Color? recorridoBorde,
+    Color? recorridoAlternativo,
+    Color? recorridoAlternativoBorde,
   }) {
     return ColoresFijos(
       sobreEstado: sobreEstado ?? this.sobreEstado,
@@ -230,6 +253,11 @@ class ColoresFijos extends ThemeExtension<ColoresFijos> {
       sobreVelo: sobreVelo ?? this.sobreVelo,
       marcadorBorde: marcadorBorde ?? this.marcadorBorde,
       marcadorTrazo: marcadorTrazo ?? this.marcadorTrazo,
+      recorrido: recorrido ?? this.recorrido,
+      recorridoBorde: recorridoBorde ?? this.recorridoBorde,
+      recorridoAlternativo: recorridoAlternativo ?? this.recorridoAlternativo,
+      recorridoAlternativoBorde:
+          recorridoAlternativoBorde ?? this.recorridoAlternativoBorde,
     );
   }
 
@@ -242,6 +270,18 @@ class ColoresFijos extends ThemeExtension<ColoresFijos> {
       sobreVelo: Color.lerp(sobreVelo, other.sobreVelo, t)!,
       marcadorBorde: Color.lerp(marcadorBorde, other.marcadorBorde, t)!,
       marcadorTrazo: Color.lerp(marcadorTrazo, other.marcadorTrazo, t)!,
+      recorrido: Color.lerp(recorrido, other.recorrido, t)!,
+      recorridoBorde: Color.lerp(recorridoBorde, other.recorridoBorde, t)!,
+      recorridoAlternativo: Color.lerp(
+        recorridoAlternativo,
+        other.recorridoAlternativo,
+        t,
+      )!,
+      recorridoAlternativoBorde: Color.lerp(
+        recorridoAlternativoBorde,
+        other.recorridoAlternativoBorde,
+        t,
+      )!,
     );
   }
 }

@@ -2,8 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:snapit/compartido/mapa/capa_osm.dart';
 import 'package:snapit/compartido/tema/tema_app.dart';
+import 'package:snapit/funcionalidades/recorrido/hoja_recorrido.dart';
 import 'package:snapit/funcionalidades/recorrido/repositorio_recorrido.dart';
 import 'package:snapit/funcionalidades/reportar/pantalla_elegir_punto.dart';
 
@@ -22,8 +22,11 @@ class ServidorDeRecorridos extends ServidorFalso {
   /// Si no es null, `/recorridos` responde este error.
   Future<ResponseBody> Function()? errorRecorrido;
 
-  /// Lo que el recorrido esquivó, como lo manda el servidor.
-  List<Map<String, Object?>> evitados = const [];
+  /// Los problemas del recomendado y el más corto, como los manda el
+  /// servidor.
+  List<Map<String, Object?>> problemas = const [];
+  Map<String, Object?>? masCorto;
+  bool transitable = true;
   Future<ResponseBody> Function()? respuestaBusqueda;
 
   List<Map<String, dynamic>> get consultasRecorrido => [
@@ -41,12 +44,15 @@ class ServidorDeRecorridos extends ServidorFalso {
           respuestaBusqueda?.call() ?? json(200, lugaresJson),
         '/recorridos' =>
           errorRecorrido?.call() ??
-              json(200, {
-                ...recorridoJson(
+              json(
+                200,
+                recorridoJson(
                   metros: pedido.queryParameters['perfilId'] == '1' ? 650 : 450,
+                  problemas: problemas,
+                  masCorto: masCorto,
+                  transitable: transitable,
                 ),
-                'evitados': evitados,
-              }),
+              ),
         _ => json(200, {
           'usuario': usuarioJson(perfilMovilidadId: perfilDelUsuario),
         }),
@@ -73,6 +79,10 @@ Future<void> abrirRecorrido(
   await tester.tap(find.text('Recorrido'));
   await tester.pumpAndSettle();
 }
+
+/// Un texto de la hoja del resultado (el mapa también nombra los incidentes).
+Finder enLaHoja(String texto) =>
+    find.descendant(of: find.byType(HojaRecorrido), matching: find.text(texto));
 
 Future<void> tocar(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
@@ -109,7 +119,10 @@ void main() {
     await abrirRecorrido(tester, ServidorDeRecorridos());
 
     expect(find.byType(PolygonLayer), findsOneWidget);
-    expect(find.text('Silla de ruedas'), findsOneWidget);
+    final silla = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, 'Silla de ruedas'),
+    );
+    expect(silla.selected, isTrue);
     expect(find.text('Elegí desde dónde salís y a dónde vas.'), findsOneWidget);
   });
 
@@ -130,15 +143,27 @@ void main() {
       );
       expect(find.text('650 m · 13 min caminando'), findsOneWidget);
       expect(find.byType(PolylineLayer), findsOneWidget);
-      // La app arranca en oscuro, pero el mapa es claro: la línea y los
-      // pines no usan el primario del tema, que casi no se vería encima.
-      final linea = tester
+      // La app arranca en oscuro, pero el mapa es claro: la línea y las
+      // marcas no usan el primario del tema, que casi no se vería encima.
+      final lineas = tester
           .widget<PolylineLayer>(find.byType(PolylineLayer))
-          .polylines
-          .single;
-      expect(linea.color, ColoresFijos.valores.marcadorTrazo);
-      expect(linea.borderColor, ColoresFijos.valores.marcadorBorde);
-      expect(find.byType(PinMapa), findsNWidgets(2));
+          .polylines;
+      final linea = lineas.singleWhere((l) => l.borderStrokeWidth > 0);
+      expect(linea.color, ColoresFijos.valores.recorrido);
+      expect(linea.borderColor, ColoresFijos.valores.recorridoBorde);
+      // Y una línea de puntos une cada punto con su esquina.
+      expect(
+        lineas.where((l) => l.pattern.spacingFactor != null),
+        hasLength(2),
+      );
+      for (final marca in ['Origen', 'Destino']) {
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.label == marca,
+          ),
+          findsOneWidget,
+        );
+      }
       expect(servidor.consultasRecorrido.single, {
         'origen': puntoApi(origenEnZona),
         'destino': puntoApi(destinoEnZona),
@@ -147,33 +172,148 @@ void main() {
     },
   );
 
-  testWidgets('si esquivó un incendio, lo avisa y lo marca en el mapa', (
+  testWidgets('muestra el más corto al lado y explica por qué da la vuelta', (
     tester,
   ) async {
     final servidor = ServidorDeRecorridos()
-      ..evitados = [
-        {
-          'id': 31,
-          'categoria': 'Incendio',
-          'direccion': 'Lanín 200',
-          // Sobre el camino directo, que es lo que esquivó.
-          'lat': -38.9590,
-          'lon': -68.0880,
-        },
-      ];
+      ..masCorto = masCortoJson(
+        metros: 450,
+        problemas: [
+          problemaIncidenteJson(
+            categoria: 'Incendio',
+            direccion: 'Lanín 200',
+            evitado: true,
+          ),
+        ],
+      );
     await abrirRecorrido(tester, servidor);
 
     await origenEnMiUbicacion(tester);
     await destinoPorDireccion(tester);
 
-    expect(find.text('650 m · 13 min caminando'), findsOneWidget);
+    expect(find.text('Recomendado'), findsOneWidget);
+    expect(find.text('650 m · 13 min'), findsOneWidget);
+    expect(find.text('Más corto'), findsOneWidget);
+    expect(find.text('450 m · 9 min'), findsOneWidget);
+    expect(find.text('1 bloqueo'), findsOneWidget);
     expect(
-      find.textContaining('Evitamos: Incendio en Lanín 200.'),
+      find.text(
+        'Da 200 m más de vuelta (4 min más) para evitar lo que tiene el más '
+        'corto: «Incendio» en Lanín 200.',
+      ),
       findsOneWidget,
     );
-    expect(find.textContaining('Te llevamos por otro camino.'), findsOneWidget);
-    // El fuego, en el aviso y en el mapa, sobre lo que esquivó.
+    expect(find.text('Lo que evitamos (1)'), findsOneWidget);
+    expect(find.text('Lo evitamos: no se puede pasar'), findsOneWidget);
+    // El fuego, en la lista y en el mapa, sobre lo que esquivó.
     expect(find.byIcon(Icons.local_fire_department), findsNWidgets(2));
+    // Los dos caminos y lo que bloquea al más corto, pintado encima.
+    final lineas = tester
+        .widget<PolylineLayer>(find.byType(PolylineLayer))
+        .polylines;
+    // El más corto va en gris, con lo que lo bloquea pintado en rojo.
+    expect(
+      lineas.map((l) => l.color),
+      containsAll([
+        ColoresFijos.valores.recorrido,
+        ColoresFijos.valores.recorridoAlternativo,
+        ColoresGravedad.claro.grave,
+      ]),
+    );
+    // Y el tiempo de cada uno sobre su línea; tocar el del otro lo elige.
+    await tocar(tester, find.bySemanticsLabel(RegExp('^Ver el otro camino')));
+    expect(
+      find.text(
+        'Es 200 m más corto, pero con Silla de ruedas no se '
+        'puede pasar: 1 bloqueo en el camino.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('tocar el más corto muestra lo que lo bloquea', (tester) async {
+    final servidor = ServidorDeRecorridos()
+      ..masCorto = masCortoJson(
+        metros: 450,
+        problemas: [problemaIncidenteJson(evitado: true)],
+      );
+    await abrirRecorrido(tester, servidor);
+    await origenEnMiUbicacion(tester);
+    await destinoPorDireccion(tester);
+
+    await tocar(tester, find.text('Más corto'));
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel(RegExp('^Más corto:'))),
+      matchesSemantics(
+        isButton: true,
+        isSelected: true,
+        hasTapAction: true,
+        hasSelectedState: true,
+      ),
+    );
+    expect(
+      find.text(
+        'Es 200 m más corto, pero con Silla de ruedas no se puede pasar: '
+        '1 bloqueo en el camino.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('En este camino (1)'), findsOneWidget);
+    expect(enLaHoja('Vereda rota'), findsOneWidget);
+    expect(find.text('No se puede pasar'), findsOneWidget);
+    expect(find.text('Lo que evitamos (1)'), findsNothing);
+  });
+
+  testWidgets('avisa lo que el recomendado tiene aunque no lo pueda evitar', (
+    tester,
+  ) async {
+    final servidor = ServidorDeRecorridos()
+      ..problemas = [
+        problemaIncidenteJson(bloquea: false, estado: 'REGISTRADO'),
+        problemaAtributoJson(cuadras: 2),
+      ];
+    await abrirRecorrido(tester, servidor);
+    await origenEnMiUbicacion(tester);
+    await destinoPorDireccion(tester);
+
+    expect(find.text('En este camino (2)'), findsOneWidget);
+    expect(enLaHoja('Vereda rota'), findsOneWidget);
+    expect(find.text('Lanín 200 · En revisión'), findsOneWidget);
+    expect(find.text('Cuadras sin rampa confirmada'), findsOneWidget);
+    expect(find.text('2 cuadras · 200 m'), findsOneWidget);
+    expect(find.text('Cuesta más'), findsNWidgets(2));
+    expect(find.textContaining('Es el camino más corto'), findsOneWidget);
+    // El incidente se puede abrir.
+    expect(find.byTooltip('Ver el incidente'), findsOneWidget);
+  });
+
+  testWidgets('sin camino transitable muestra igual el recorrido y avisa qué '
+      'lo bloquea', (tester) async {
+    final servidor = ServidorDeRecorridos()
+      ..transitable = false
+      ..problemas = [
+        problemaIncidenteJson(categoria: 'Obra que interrumpe el paso'),
+      ];
+    await abrirRecorrido(tester, servidor);
+    await origenEnMiUbicacion(tester);
+    await destinoPorDireccion(tester);
+
+    expect(
+      find.text('Ningún camino es transitable para Silla de ruedas'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('1 lugar que no vas a poder pasar'),
+      findsOneWidget,
+    );
+    // El recorrido se ve igual, con su distancia y su tiempo.
+    expect(find.text('650 m · 13 min caminando'), findsOneWidget);
+    expect(find.byType(PolylineLayer), findsOneWidget);
+    expect(enLaHoja('Obra que interrumpe el paso'), findsOneWidget);
+    expect(find.text('No se puede pasar'), findsOneWidget);
+    // Y en el mapa, con su nombre corto.
+    expect(find.text('Obra'), findsOneWidget);
   });
 
   testWidgets('cambiar de perfil recalcula el recorrido y se nota la '
@@ -350,12 +490,24 @@ void main() {
   testWidgets('botones de 48 dp o más, con nombre para el lector de pantalla '
       'y texto con contraste', (tester) async {
     final semantica = tester.ensureSemantics();
-    await abrirRecorrido(tester, ServidorDeRecorridos());
+    // Con los dos caminos y problemas de los dos tipos: la hoja completa.
+    final servidor = ServidorDeRecorridos()
+      ..problemas = [problemaAtributoJson()]
+      ..masCorto = masCortoJson(
+        metros: 450,
+        problemas: [problemaIncidenteJson(evitado: true)],
+      );
+    await abrirRecorrido(tester, servidor);
     await origenEnMiUbicacion(tester);
     await destinoPorDireccion(tester);
 
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+    await tocar(tester, find.text('Más corto'));
+
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     semantica.dispose();
   });

@@ -350,15 +350,53 @@ Los tres son obligatorios. Responde **200**:
   "distanciaMetros": 478,
   "minutosEstimados": 10,
   "geometria": { "type": "LineString", "coordinates": [[-68.0859, -38.9584], [-68.0871, -38.9590], [-68.0897, -38.9601]] },
-  "evitados": [{ "id": 31, "categoria": "Incendio", "direccion": "Lanín 200, Área Centro Este", "lat": -38.9590, "lon": -68.0871 }]
+  "transitable": true,
+  "problemas": [
+    {
+      "tipo": "ATRIBUTO",
+      "efecto": "ENCARECE",
+      "regla": "sin_rampa",
+      "cuadras": 2,
+      "metros": 196,
+      "geometria": { "type": "MultiLineString", "coordinates": [[[-68.0859, -38.9584], [-68.0871, -38.9590]], [[-68.0871, -38.9590], [-68.0883, -38.9595]]] }
+    }
+  ],
+  "masCorto": {
+    "distanciaMetros": 352,
+    "minutosEstimados": 8,
+    "geometria": { "type": "LineString", "coordinates": [[-68.0859, -38.9584], [-68.0880, -38.9601], [-68.0897, -38.9601]] },
+    "transitable": false,
+    "problemas": [
+      {
+        "tipo": "INCIDENTE",
+        "efecto": "INTRANSITABLE",
+        "incidente": { "id": 31, "categoria": "Vereda rota", "direccion": "Lanín 200, Área Centro Este", "estado": "VERIFICADO", "lat": -38.9590, "lon": -68.0871 },
+        "cuadras": 1,
+        "metros": 98,
+        "geometria": { "type": "MultiLineString", "coordinates": [[[-68.0880, -38.9601], [-68.0897, -38.9601]]] },
+        "evitado": true
+      }
+    ]
+  },
+  "evitados": [{ "id": 31, "categoria": "Vereda rota", "direccion": "Lanín 200, Área Centro Este", "lat": -38.9590, "lon": -68.0871 }]
 }
 ```
+
+Lo de arriba es el **recomendado**, el de menor costo para el perfil:
 
 - `distanciaMetros`: el largo real del camino, en metros enteros.
 - `minutosEstimados`: la distancia a `ruteo.velocidad_m_por_min`, redondeada hacia arriba.
 - `geometria`: la traza en GeoJSON, de la esquina más cercana al origen a la más cercana al destino. Cada punto es `[longitud, latitud]`.
+- `transitable`: si se puede pasar con ese perfil. Si ningún camino lo es, igual se devuelve el que pasa por menos tramos bloqueados, con `transitable: false` y sus bloqueos en `problemas`: la app lo muestra con el aviso de qué no se va a poder pasar.
+- `problemas`: lo que el camino tiene y le estorba al perfil (lo bloquea o lo encarece), en el orden en que aparece al caminarlo. Lo que tiene factor 1 para el perfil no aparece. Cada uno:
+  - `tipo`: `INCIDENTE` (algo que reportaron los vecinos) o `ATRIBUTO` (cómo es el tramo: `regla` es `escalera`, `sin_rampa`, `pendiente`, `sin_pavimentar`, `angosto` o `cruce_sin_senal`, «Atributos del tramo por perfil» en [`calculos.md`](calculos.md)).
+  - `efecto`: `INTRANSITABLE` o `ENCARECE`.
+  - `incidente`: qué es, dónde está y en qué estado. Solo si `tipo` es `INCIDENTE`; un incidente en una esquina toca varias cuadras y aparece una sola vez.
+  - `cuadras` y `metros`: cuántos tramos del camino toca y cuánto miden.
+  - `geometria`: la traza de esos tramos, en el sentido en que se caminan, para pintarlos sobre el recorrido.
+- `masCorto`: el camino más corto en metros, sin mirar el perfil, con los mismos campos. Viene `null` si no es más corto que el recomendado (es el mismo camino o mide lo mismo); si es más corto pero le cuesta lo mismo al perfil, pasa a ser el recomendado. En sus `problemas`, `evitado` dice si el recomendado no lo tiene: es lo que evita dando la vuelta.
+- `evitados`: los incidentes de `masCorto` con `evitado`, con la forma anterior (`id`, `categoria`, `direccion`, `lat`, `lon`). Queda para las versiones de la app que no leen `masCorto`.
 - Cambiar el perfil puede cambiar el camino: lo que bloquea a una silla de ruedas puede solo encarecerle el paso a un bastón.
-- `evitados`: los incidentes vigentes que el recorrido esquivó, para avisarle a quien camina por qué da la vuelta («evitamos un incendio en Lanín 200»). Se calcula también el camino que haría sin tener en cuenta los incidentes: los que obstruyen ese camino, le afectan al perfil (intransitables o que le encarecen el paso) y no están en el elegido, son los esquivados. Vacía si no esquivó nada.
 
 | Status | `codigo` | Cuándo |
 |---|---|---|
@@ -366,7 +404,7 @@ Los tres son obligatorios. Responde **200**:
 | 422 | `FUERA_DE_ZONA` | El origen, el destino o los dos quedan fuera de las zonas piloto activas. `detalles` dice cuál |
 | 422 | `SIN_RED_CERCA` | No hay ninguna esquina de la red a menos de `ruteo.distancia_max_al_nodo_m` metros del punto. `detalles` dice cuál |
 | 422 | `MISMO_PUNTO` | Los dos puntos quedan en la misma esquina |
-| 422 | `SIN_RECORRIDO` | No hay un camino transitable para ese perfil: el mensaje es «No hay un recorrido transitable» |
+| 422 | `SIN_RECORRIDO` | El origen y el destino no están conectados por la red, ni pasando por lo que bloquea: el mensaje es «No hay un recorrido transitable» |
 
 ```json
 {

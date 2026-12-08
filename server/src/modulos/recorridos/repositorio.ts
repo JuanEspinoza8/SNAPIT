@@ -107,8 +107,11 @@ export function tramosDelPerfil(perfilId: number) {
     JOIN nodo_peatonal d ON d.id = t.nodo_destino_id
     LEFT JOIN (
       SELECT it.tramo_peatonal_id,
-             json_agg(CASE WHEN cp.intransitable THEN to_json('intransitable'::text)
-                           ELSE to_json(cp.factor_penalizacion::float8) END) AS efectos
+             json_agg(json_build_object(
+               'id', i.id,
+               'efecto', CASE WHEN cp.intransitable THEN to_json('intransitable'::text)
+                              ELSE to_json(cp.factor_penalizacion::float8) END
+             ) ORDER BY i.id) AS efectos
       FROM incidente_tramo it
       JOIN incidente i ON i.id = it.incidente_id
       JOIN categoria_perfil cp ON cp.categoria_id = i.categoria_id AND cp.perfil_movilidad_id = ${perfilId}
@@ -117,11 +120,23 @@ export function tramosDelPerfil(perfilId: number) {
     ) v ON v.tramo_peatonal_id = r.id`;
 }
 
+export interface LineaGeoJson {
+  type: 'LineString';
+  coordinates: [number, number][];
+}
+
+/** Un tramo del camino, en el sentido en que se camina. */
+export interface PasoConTraza {
+  tramoId: string;
+  metros: number;
+  geometria: LineaGeoJson;
+}
+
 export interface Camino {
   distanciaMetros: number;
-  geometria: { type: 'LineString'; coordinates: [number, number][] };
-  /** Los tramos por los que pasa, para saber qué incidentes esquivó. */
-  tramoIds: string[];
+  geometria: LineaGeoJson;
+  /** Los tramos por los que pasa, en orden: para saber qué problemas tiene y dónde dibujarlos. */
+  pasos: PasoConTraza[];
 }
 
 /**
@@ -151,7 +166,7 @@ export function caminoMasBarato(
 
     // Cada fila del resultado dice desde qué nodo se entra al tramo: si es su destino, se recorre al revés.
     const [camino] = await tx.$queryRaw<
-      [{ tramos: number; distancia: number | null; geometria: string | null; tramoIds: string[] | null }]
+      [{ tramos: number; distancia: number | null; geometria: string | null; pasos: PasoConTraza[] | null }]
     >`
       WITH pasos AS (
         SELECT p.seq, t.id, t.longitud_metros,
@@ -164,42 +179,39 @@ export function caminoMasBarato(
       )
       SELECT count(*)::int AS tramos, sum(longitud_metros)::float8 AS distancia,
              ST_AsGeoJSON(ST_MakeLine(traza ORDER BY seq), 6) AS geometria,
-             array_agg(id::text) AS "tramoIds"
+             json_agg(json_build_object(
+               'tramoId', id::text,
+               'metros', longitud_metros::float8,
+               'geometria', ST_AsGeoJSON(traza, 6)::json
+             ) ORDER BY seq) AS pasos
       FROM pasos`;
 
     if (camino.tramos === 0) return null;
     return {
       distanciaMetros: camino.distancia!,
       geometria: JSON.parse(camino.geometria!),
-      tramoIds: camino.tramoIds ?? [],
+      pasos: camino.pasos ?? [],
     };
   });
 }
 
-/**
- * Los incidentes vigentes que obstruyen alguno de esos tramos y le afectan al perfil (intransitables o que le
- * encarecen el paso): los que el recorrido esquivó, cuando son los del camino que habría hecho sin incidentes.
- */
-export function incidentesEnTramos(tramoIds: string[], perfilId: number) {
-  if (tramoIds.length === 0) return Promise.resolve([]);
-  return prisma.$queryRaw<
-    {
-      id: number;
-      categoria: string;
-      direccion: string | null;
-      lat: number;
-      lon: number;
-      intransitable: boolean;
-    }[]
-  >`
-    SELECT DISTINCT i.id, c.nombre AS categoria, i.direccion,
-           ST_Y(i.ubicacion::geometry) AS lat, ST_X(i.ubicacion::geometry) AS lon, cp.intransitable
-    FROM incidente_tramo it
-    JOIN incidente i ON i.id = it.incidente_id
+export interface DatosIncidente {
+  id: number;
+  categoria: string;
+  direccion: string | null;
+  estado: string;
+  lat: number;
+  lon: number;
+}
+
+/** Lo que se muestra de cada incidente que aparece en un camino: qué es, dónde está y en qué estado. */
+export function datosDeIncidentes(ids: number[]) {
+  if (ids.length === 0) return Promise.resolve([]);
+  return prisma.$queryRaw<DatosIncidente[]>`
+    SELECT i.id, c.nombre AS categoria, i.direccion, i.estado::text AS estado,
+           ST_Y(i.ubicacion::geometry) AS lat, ST_X(i.ubicacion::geometry) AS lon
+    FROM incidente i
     JOIN categoria c ON c.id = i.categoria_id
-    JOIN categoria_perfil cp ON cp.categoria_id = i.categoria_id AND cp.perfil_movilidad_id = ${perfilId}
-    WHERE it.tramo_peatonal_id = ANY(${tramoIds}::bigint[])
-      AND (cp.intransitable OR cp.factor_penalizacion > 1)
-      AND ${INCIDENTE_VIGENTE}
+    WHERE i.id = ANY(${ids}::int[])
     ORDER BY i.id`;
 }
