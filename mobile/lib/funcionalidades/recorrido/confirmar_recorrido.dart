@@ -148,7 +148,14 @@ class MapaDelPedido extends StatelessWidget {
               options: MapOptions(
                 initialCameraFit: CameraFit.coordinates(
                   coordinates: puntos,
-                  padding: const EdgeInsets.all(Espacio.xxl),
+                  // Arriba, además, el alto del pin del destino, que se
+                  // dibuja hacia arriba desde el punto.
+                  padding: const EdgeInsets.fromLTRB(
+                    Espacio.xxl,
+                    Espacio.xxl + Espacio.xxl,
+                    Espacio.xxl,
+                    Espacio.xxl,
+                  ),
                   // Con un solo punto, o dos muy cerca, que no se acerque de más.
                   maxZoom: 17,
                 ),
